@@ -236,7 +236,7 @@ void CMenuCommandPanel::ToggleNoTeamLimit()
 void CMenuCommandPanel::ToggleLowPcMode()
 {
 	if( lowPcModeChk.bChecked )
-		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_msaa 0; gl_fog 0; gl_anisotropy 0; r_dynamic 0; r_decals 0; r_lighting_extended 0; r_sprite_lighting 0; cl_tracers 0; room_off 1; m_rawinput 1; m_filter 0; m_customaccel 0; fps_max 300\n" );
+		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_msaa 0; gl_fog 0; gl_anisotropy 0; r_dynamic 0; r_decals 0; r_lighting_extended 1; r_sprite_lighting 0; cl_tracers 0; room_off 1; m_rawinput 1; m_filter 0; m_customaccel 0; fps_max 300\n" );
 	else
 		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_anisotropy 4; r_decals 128; r_lighting_extended 1; cl_tracers 1; fps_max 300\n" );
 }

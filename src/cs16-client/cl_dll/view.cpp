@@ -1141,62 +1141,89 @@ void V_CalcNormalRefdef ( struct ref_params_s *pparams )
 			else if ( g_bInspectIsKnife )
 			{
 				float u = elapsed / dur;
-				if ( SkinChanger_GetActiveKnifeType() != KNIFE_CLASSIC )
+				int ktype = SkinChanger_GetActiveKnifeType();
+				if ( ktype == KNIFE_BUTTERFLY )
 				{
-					// Keep the arm/hand rock-steady with only a gentle ergonomic lift
-					// while StudioSetupBones spins the knife cleanly around its real pivot.
-					float env = sinf( u * (float)M_PI );
-					env = sqrtf( env > 0.0f ? env : 0.0f );
-					view->angles[PITCH] += -4.0f * env;
-					view->angles[YAW]   += 5.0f * env * rightSign;
+					// Organic wrist & forearm motion synchronized with 4-phase Butterfly flip
+					float lift = sinf( u * (float)M_PI );
+					lift = sqrtf( lift > 0.0f ? lift : 0.0f );
+					float whip = sinf( u * 2.0f * (float)M_PI );
+					float snapKick = ( u > 0.84f ) ? sinf( ( u - 0.84f ) / 0.16f * (float)M_PI ) : 0.0f;
+
+					view->angles[PITCH] += ( -8.5f * lift + 3.5f * snapKick );
+					view->angles[YAW]   += ( 10.0f * lift + 6.0f * whip ) * rightSign;
+					view->angles[ROLL]  += ( -12.0f * lift + 9.0f * whip ) * rightSign;
 					for ( i = 0; i < 3; i++ )
 					{
-						view->origin[i] += pparams->forward[i] * ( 0.60f * env );
-						view->origin[i] += pparams->up[i]      * ( 0.40f * env );
+						view->origin[i] += pparams->forward[i] * ( 1.05f * lift );
+						view->origin[i] += pparams->right[i]   * ( -1.35f * lift * rightSign );
+						view->origin[i] += pparams->up[i]      * ( 1.25f * lift - 0.25f * snapKick );
+					}
+				}
+				else if ( ktype != KNIFE_CLASSIC )
+				{
+					// Fluid ergonomic wrist lift & tilt for Karambit / M9 / Talon / Skeleton / Stiletto
+					float lift = sinf( u * (float)M_PI );
+					lift = sqrtf( lift > 0.0f ? lift : 0.0f );
+					float sway = sinf( u * 2.0f * (float)M_PI );
+					view->angles[PITCH] += -6.5f * lift;
+					view->angles[YAW]   += ( 9.0f * lift + 4.0f * sway ) * rightSign;
+					view->angles[ROLL]  += ( -8.0f * lift + 6.0f * sway ) * rightSign;
+					for ( i = 0; i < 3; i++ )
+					{
+						view->origin[i] += pparams->forward[i] * ( 0.85f * lift );
+						view->origin[i] += pparams->right[i]   * ( -0.95f * lift * rightSign );
+						view->origin[i] += pparams->up[i]      * ( 0.90f * lift );
 					}
 				}
 				else
 				{
 					float p = u * u * ( 3.0f - 2.0f * u );
 					view->angles[ROLL]  += 360.0f * p * rightSign;
-					view->angles[PITCH] += -14.0f * sinf( p * (float)M_PI );
-					view->angles[YAW]   += 18.0f * sinf( p * 2.0f * (float)M_PI ) * rightSign;
+					view->angles[PITCH] += -12.0f * sinf( p * (float)M_PI );
+					view->angles[YAW]   += 16.0f * sinf( p * 2.0f * (float)M_PI ) * rightSign;
 					for ( i = 0; i < 3; i++ )
 					{
 						view->origin[i] += pparams->forward[i] * ( 1.2f * sinf( p * (float)M_PI ) );
-						view->origin[i] += pparams->right[i]   * ( -0.7f * rightSign * sinf( p * (float)M_PI ) );
-						view->origin[i] += pparams->up[i]      * ( 0.45f * sinf( p * (float)M_PI ) );
+						view->origin[i] += pparams->right[i]   * ( -0.8f * rightSign * sinf( p * (float)M_PI ) );
+						view->origin[i] += pparams->up[i]      * ( 0.9f * sinf( p * (float)M_PI ) );
 					}
 				}
 			}
 			else
 			{
+				// True CS2-style Rifle & Pistol Inspect:
+				// Lifts UP & centers the weapon in view, pans smoothly to show both sides — NEVER dips downward!
 				float env = 1.0f;
-				if ( elapsed < 0.45f )
+				if ( elapsed < 0.40f )
 				{
-					float t = elapsed / 0.45f;
+					float t = elapsed / 0.40f;
 					env = t * t * ( 3.0f - 2.0f * t );
 				}
-				else if ( elapsed > 2.05f )
+				else if ( elapsed > dur - 0.50f )
 				{
-					float t = ( dur - elapsed ) / 0.55f;
+					float t = ( dur - elapsed ) / 0.50f;
 					env = t * t * ( 3.0f - 2.0f * t );
 				}
 
-				float pan = sinf( ( elapsed - 0.45f ) * 2.2f );
-				float rollDeg  = ( 24.0f + 16.0f * pan ) * env * rightSign;
-				float yawDeg   = ( -14.0f + 18.0f * pan ) * env * rightSign;
-				float pitchDeg = ( -7.0f + 3.0f * cosf( elapsed * 3.0f ) ) * env;
+				float midU = bound( 0.0f, ( elapsed - 0.40f ) / ( dur - 0.90f ), 1.0f );
+				float pan = sinf( midU * (float)M_PI ); // 0 -> 1 -> 0 smooth showcase tilt
 
-				view->angles[ROLL]  += rollDeg;
+				// Positive YAW turns right-handed rifle inward to showcase the painted side cleanly
+				float yawDeg   = ( 22.0f + 10.0f * pan ) * env * rightSign;
+				float rollDeg  = ( -14.0f + 20.0f * pan ) * env * rightSign;
+				float pitchDeg = ( -5.5f - 2.5f * pan ) * env;
+
 				view->angles[YAW]   += yawDeg;
+				view->angles[ROLL]  += rollDeg;
 				view->angles[PITCH] += pitchDeg;
 
+				// Compensate origin UP and INWARD so the gun stays dead-center on screen
 				for ( i = 0; i < 3; i++ )
 				{
-					view->origin[i] += pparams->forward[i] * ( 1.5f * env );
-					view->origin[i] += pparams->right[i]   * ( -1.1f * env * rightSign );
-					view->origin[i] += pparams->up[i]      * ( -0.5f * env );
+					view->origin[i] += pparams->forward[i] * ( 1.10f * env );
+					view->origin[i] += pparams->right[i]   * ( -1.85f * env * rightSign );
+					view->origin[i] += pparams->up[i]      * ( ( 1.55f + 0.35f * pan ) * env );
 				}
 			}
 		}

@@ -107,6 +107,9 @@ class MeshBuilder:
         if n[0] * n[0] + n[1] * n[1] + n[2] * n[2] < 1e-10:
             return
         n = v_norm(n)
+        # Bias blade/trim normals gently upward (+Z) so neither side ever goes pitch-black under single-sun GoldSrc lighting
+        if uv_mode in ("blade", "blade_rev", "trim"):
+            n = v_norm((n[0], n[1] - 0.20, n[2] + 0.45))
 
         lp0 = self._to_bone_local(p0, bone)
         lp1 = self._to_bone_local(p1, bone)
@@ -304,41 +307,41 @@ def build_karambit():
 
 
 def build_butterfly():
-    piv_a = (0.0, 0.44, 3.35)   # Safe handle pivot (+Y side)
-    piv_b = (0.0, -0.44, 3.35)  # Bite handle pivot (-Y side)
+    piv_a = (0.0, 0.34, 3.25)   # Safe handle pivot (+Y side)
+    piv_b = (0.0, -0.34, 3.25)  # Bite handle pivot (-Y side)
     mb = MeshBuilder(bone_pivots={39: piv_a, 40: piv_b})
 
-    # Machined blade tang & dual pivot horns (bone 38)
-    mb.add_box(-0.24, 0.24, -0.86, 0.86, 3.00, 3.72, bone=38, uv_mode="trim")
-    # 12-segment sleek CS2 Butterfly recurve/kukri blade (bone 38, Z = 3.68..12.10)
+    # Slim machined blade tang & dual pivot horns (bone 38)
+    mb.add_box(-0.20, 0.20, -0.68, 0.68, 2.95, 3.62, bone=38, uv_mode="trim")
+    # 12-segment sleek CS2 Butterfly recurve blade (bone 38, Z = 3.58..11.80)
     spine_pts = [
-        (0.58, 3.68), (0.66, 4.45), (0.72, 5.30), (0.68, 6.20),
-        (0.62, 7.15), (0.56, 8.10), (0.48, 9.00), (0.36, 9.85),
-        (0.20, 10.65), (0.00, 11.40), (-0.22, 12.10)
+        (0.52, 3.58), (0.60, 4.35), (0.66, 5.20), (0.62, 6.10),
+        (0.56, 7.05), (0.50, 7.95), (0.42, 8.85), (0.30, 9.70),
+        (0.16, 10.45), (-0.02, 11.15), (-0.22, 11.80)
     ]
     edge_pts = [
-        (-0.56, 3.68), (-0.44, 4.45), (-0.48, 5.30), (-0.64, 6.20),
-        (-0.76, 7.15), (-0.74, 8.10), (-0.66, 9.00), (-0.54, 9.85),
-        (-0.42, 10.65), (-0.30, 11.40), (-0.22, 12.10)
+        (-0.50, 3.58), (-0.38, 4.35), (-0.44, 5.20), (-0.60, 6.10),
+        (-0.70, 7.05), (-0.68, 7.95), (-0.60, 8.85), (-0.48, 9.70),
+        (-0.36, 10.45), (-0.26, 11.15), (-0.22, 11.80)
     ]
-    ht = [0.20, 0.20, 0.19, 0.19, 0.18, 0.17, 0.15, 0.13, 0.10, 0.06, 0.015]
+    ht = [0.18, 0.18, 0.17, 0.17, 0.16, 0.15, 0.13, 0.11, 0.08, 0.05, 0.015]
     mb.add_extruded_blade_profile(spine_pts, edge_pts, ht, bone=38, uv_mode="blade", sharp_edge=True)
 
-    # Machined pivot screw heads
-    mb.add_box(-0.34, 0.34, 0.30, 0.58, 3.21, 3.49, bone=38, uv_mode="trim")
-    mb.add_box(-0.34, 0.34, -0.58, -0.30, 3.21, 3.49, bone=38, uv_mode="trim")
+    # Compact machined pivot screw heads
+    mb.add_box(-0.28, 0.28, 0.22, 0.46, 3.13, 3.37, bone=38, uv_mode="trim")
+    mb.add_box(-0.28, 0.28, -0.46, -0.22, 3.13, 3.37, bone=38, uv_mode="trim")
 
-    # Safe Handle (bone 39, curved ergonomic balisong channel + tail latch)
-    s_outer = [(0.74, 3.40), (0.86, 2.35), (0.84, 1.15), (0.76, -0.10), (0.64, -1.25), (0.48, -2.25)]
-    s_inner = [(0.16, 3.40), (0.20, 2.35), (0.18, 1.15), (0.14, -0.10), (0.10, -1.25), (0.04, -2.25)]
-    mb.add_extruded_strip(s_outer, s_inner, 0.31, bone=39, uv_mode="handle")
-    mb.add_box(-0.35, 0.35, 0.12, 0.78, -2.35, -1.75, bone=39, uv_mode="trim")
+    # Safe Handle (bone 39, slim ergonomic balisong channel tucked cleanly in palm)
+    s_outer = [(0.56, 3.30), (0.64, 2.25), (0.62, 1.05), (0.56, -0.15), (0.48, -1.25), (0.38, -2.10)]
+    s_inner = [(0.10, 3.30), (0.12, 2.25), (0.10, 1.05), (0.08, -0.15), (0.06, -1.25), (0.03, -2.10)]
+    mb.add_extruded_strip(s_outer, s_inner, 0.24, bone=39, uv_mode="handle")
+    mb.add_box(-0.27, 0.27, 0.08, 0.58, -2.20, -1.72, bone=39, uv_mode="trim")
 
-    # Bite Handle (bone 40, curved ergonomic balisong channel + tail cap)
-    b_outer = [(-0.74, 3.40), (-0.86, 2.35), (-0.84, 1.15), (-0.76, -0.10), (-0.64, -1.25), (-0.48, -2.25)]
-    b_inner = [(-0.16, 3.40), (-0.20, 2.35), (-0.18, 1.15), (-0.14, -0.10), (-0.10, -1.25), (-0.04, -2.25)]
-    mb.add_extruded_strip(b_outer, b_inner, 0.31, bone=40, uv_mode="handle")
-    mb.add_box(-0.35, 0.35, -0.78, -0.12, -2.35, -1.75, bone=40, uv_mode="trim")
+    # Bite Handle (bone 40, slim ergonomic balisong channel)
+    b_outer = [(-0.56, 3.30), (-0.64, 2.25), (-0.62, 1.05), (-0.56, -0.15), (-0.48, -1.25), (-0.38, -2.10)]
+    b_inner = [(-0.10, 3.30), (-0.12, 2.25), (-0.10, 1.05), (-0.08, -0.15), (-0.06, -1.25), (-0.03, -2.10)]
+    mb.add_extruded_strip(b_outer, b_inner, 0.24, bone=40, uv_mode="handle")
+    mb.add_box(-0.27, 0.27, -0.58, -0.08, -2.20, -1.72, bone=40, uv_mode="trim")
 
     return mb, {39: piv_a, 40: piv_b}
 
@@ -588,14 +591,13 @@ def build_pro_knife_finish(sname, sfn, lumas):
     """
     raw_px, raw_pal = sfn(TEX_W, TEX_H, lumas)
 
-    # Extract 160 blade colors by uniform quantization of the finish's 256-color palette
-    # Map original palette indices 0..255 -> 0..159 cleanly
+    # Extract 160 blade colors with metallic brightness floor so blades never look pitch black
     blade_pal = []
     for i in range(160):
         src_i = min(255, int(round(i * 255.0 / 159.0)))
-        r = raw_pal[src_i * 3]
-        g = raw_pal[src_i * 3 + 1]
-        b = raw_pal[src_i * 3 + 2]
+        r = min(255, int(raw_pal[src_i * 3] * 1.18 + 18))
+        g = min(255, int(raw_pal[src_i * 3 + 1] * 1.18 + 18))
+        b = min(255, int(raw_pal[src_i * 3 + 2] * 1.18 + 20))
         blade_pal.append((r, g, b))
 
     # 48 matte carbon-black handle colors (indices 160..207)
@@ -635,7 +637,7 @@ def build_pro_knife_finish(sname, sfn, lumas):
                 idx = row + x
                 out[idx] = min(159, (raw_px[idx] * 159) // 255)
         elif v < 0.84:
-            in_stripe = (0.635 < v < 0.715)
+            in_stripe = (0.655 < v < 0.688)
             for x in range(TEX_W):
                 u = x / (TEX_W - 1)
                 idx = row + x
