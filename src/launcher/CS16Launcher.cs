@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -36,10 +37,16 @@ internal sealed class LauncherForm : Form
     private readonly Button _modeBhopBtn;
     private readonly Button _modeClutchBtn;
     private readonly Button _modeChaosBtn;
+    private readonly ComboBox _mapCombo;
+    private readonly ComboBox _profileCombo;
+    private readonly Button _applyProfBtn;
+    private readonly Button _exportCfgBtn;
+    private readonly Button _importCfgBtn;
     private readonly Label _resLbl;
     private readonly Label _modeLbl;
     private readonly Label _hintLbl;
     private readonly Label _modesLbl;
+    private readonly Label _profileLbl;
     private readonly Label _demoLbl;
     private readonly ProgressBar _updateProgress;
     private readonly LinkLabel _updateLink;
@@ -63,7 +70,7 @@ internal sealed class LauncherForm : Form
         _baseDir = baseDir;
 
         Text = "CS16_rushVORTEX Launcher";
-        ClientSize = new Size(460, 682);
+        ClientSize = new Size(460, 744);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -259,11 +266,11 @@ internal sealed class LauncherForm : Form
         _srvBtn.Click += (s, e) => LaunchLanServer();
         Controls.Add(_srvBtn);
 
-        // Quick Game Modes Card (1-Click Instant Presets)
+        // Quick Game Modes Card (1-Click Instant Presets + Map Selector)
         var modesCard = new Panel
         {
             Location = new Point(24, 374),
-            Size = new Size(412, 104),
+            Size = new Size(412, 108),
             BackColor = CardDark
         };
         modesCard.Paint += (s, e) =>
@@ -275,38 +282,106 @@ internal sealed class LauncherForm : Form
 
         _modesLbl = new Label
         {
-            Text = "Quick Game Modes (1-Click Instant Launch)",
+            Text = "Quick Game Modes (1-Click)",
             ForeColor = TextMuted,
-            Location = new Point(14, 8),
+            Location = new Point(14, 10),
             AutoSize = true
         };
         modesCard.Controls.Add(_modesLbl);
 
-        _modeAwpBtn = CreateModeButton("AWP ARENA", new Point(14, 30), Color.FromArgb(245, 166, 35));
+        _mapCombo = new ComboBox
+        {
+            Location = new Point(210, 6),
+            Width = 188,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = BgDark,
+            ForeColor = AccentAmber,
+            FlatStyle = FlatStyle.Flat
+        };
+        modesCard.Controls.Add(_mapCombo);
+        PopulateMaps();
+
+        _modeAwpBtn = CreateModeButton("AWP ARENA", new Point(14, 38), Color.FromArgb(245, 166, 35));
         _modeAwpBtn.Click += (s, e) => LaunchQuickMode(
             "sv_cheats 1\ncl_quick_mode 1\ncl_chaos_mode 0\nmp_freezetime 0\nmp_forcerespawn 1\nmp_buytime 0\nmp_ct_default_weapons_primary \"awp\"\nmp_t_default_weapons_primary \"awp\"\nmp_ct_default_weapons_secondary \"\"\nmp_t_default_weapons_secondary \"\"\nmp_autoteambalance 1\nmp_limitteams 2\nbot_snipers_only\nbot_allow_rogues 0\nbot_allow_pistols 0\nbot_quota 8\nsv_restart 1\n");
         modesCard.Controls.Add(_modeAwpBtn);
 
-        _modeBhopBtn = CreateModeButton("KNIFE + BHOP", new Point(210, 30), Color.FromArgb(56, 189, 248));
+        _modeBhopBtn = CreateModeButton("KNIFE + BHOP", new Point(210, 38), Color.FromArgb(56, 189, 248));
         _modeBhopBtn.Click += (s, e) => LaunchQuickMode(
             "sv_cheats 1\ncl_quick_mode 2\ncl_chaos_mode 0\nsv_autobunnyhopping 1\nsv_enablebunnyhopping 1\nsv_airaccelerate 100\nmp_freezetime 0\nmp_buytime 0\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"\"\nmp_t_default_weapons_secondary \"\"\nbot_knives_only\nbot_allow_rogues 0\nbot_quota 8\nsv_restart 1\n");
         modesCard.Controls.Add(_modeBhopBtn);
 
-        _modeClutchBtn = CreateModeButton("1v5 CLUTCH", new Point(14, 66), Color.FromArgb(239, 68, 68));
+        _modeClutchBtn = CreateModeButton("1v5 CLUTCH", new Point(14, 72), Color.FromArgb(239, 68, 68));
         _modeClutchBtn.Click += (s, e) => LaunchQuickMode(
             "cl_quick_mode 3\ncl_chaos_mode 0\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_buytime 0.5\nmp_autoteambalance 0\nmp_limitteams 0\nbot_difficulty 3\nbot_all_weapons\nbot_kick\nbot_quota 0\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nmp_freezetime 2\nsv_restart 1\n");
         modesCard.Controls.Add(_modeClutchBtn);
 
-        _modeChaosBtn = CreateModeButton("CHAOS PARTY", new Point(210, 66), Color.FromArgb(192, 132, 252));
+        _modeChaosBtn = CreateModeButton("CHAOS PARTY", new Point(210, 72), Color.FromArgb(192, 132, 252));
         _modeChaosBtn.Click += (s, e) => LaunchQuickMode(
             "sv_cheats 1\ncl_quick_mode 0\ncl_chaos_mode 1\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_freezetime 2\nbot_all_weapons\nbot_quota 9\n");
         modesCard.Controls.Add(_modeChaosBtn);
 
+        // Config Profile & Backup Manager Card (#6)
+        var profCard = new Panel
+        {
+            Location = new Point(24, 492),
+            Size = new Size(412, 68),
+            BackColor = CardDark
+        };
+        profCard.Paint += (s, e) =>
+        {
+            using (var pen = new Pen(BorderCol, 1))
+                e.Graphics.DrawRectangle(pen, 0, 0, profCard.Width - 1, profCard.Height - 1);
+        };
+        Controls.Add(profCard);
+
+        _profileLbl = new Label
+        {
+            Text = "Config Profiles & Backup (Export / Import)",
+            ForeColor = TextMuted,
+            Location = new Point(14, 8),
+            AutoSize = true
+        };
+        profCard.Controls.Add(_profileLbl);
+
+        _profileCombo = new ComboBox
+        {
+            Location = new Point(14, 32),
+            Width = 172,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = BgDark,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat
+        };
+        _profileCombo.Items.AddRange(new object[]
+        {
+            "Pro Esports (Zero Lag)",
+            "Low-PC Ultra FPS",
+            "Streamer / Crisp Visuals"
+        });
+        _profileCombo.SelectedIndex = 0;
+        profCard.Controls.Add(_profileCombo);
+
+        _applyProfBtn = CreateModeButton("APPLY", new Point(192, 30), AccentAmber);
+        _applyProfBtn.Size = new Size(64, 28);
+        _applyProfBtn.Click += (s, e) => ApplySelectedProfile();
+        profCard.Controls.Add(_applyProfBtn);
+
+        _exportCfgBtn = CreateModeButton("EXPORT", new Point(262, 30), Color.FromArgb(56, 189, 248));
+        _exportCfgBtn.Size = new Size(66, 28);
+        _exportCfgBtn.Click += (s, e) => ExportConfigBackup();
+        profCard.Controls.Add(_exportCfgBtn);
+
+        _importCfgBtn = CreateModeButton("IMPORT", new Point(334, 30), Color.FromArgb(52, 211, 153));
+        _importCfgBtn.Size = new Size(64, 28);
+        _importCfgBtn.Click += (s, e) => ImportConfigBackup();
+        profCard.Controls.Add(_importCfgBtn);
+
         // Recorded Demos / Replay Card
         var demoCard = new Panel
         {
-            Location = new Point(24, 488),
-            Size = new Size(412, 86),
+            Location = new Point(24, 570),
+            Size = new Size(412, 82),
             BackColor = CardDark
         };
         demoCard.Paint += (s, e) =>
@@ -373,7 +448,7 @@ internal sealed class LauncherForm : Form
         _updateLink = new LinkLabel
         {
             Text = "Checking GitHub for updates...",
-            Location = new Point(24, 590),
+            Location = new Point(24, 664),
             AutoSize = true,
             LinkColor = TextMuted,
             ActiveLinkColor = AccentAmber,
@@ -390,7 +465,7 @@ internal sealed class LauncherForm : Form
         {
             Text = "CHECK UPDATE",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            Location = new Point(304, 584),
+            Location = new Point(304, 658),
             Size = new Size(132, 30),
             BackColor = CardDark,
             ForeColor = TextLight,
@@ -411,7 +486,7 @@ internal sealed class LauncherForm : Form
 
         _updateProgress = new ProgressBar
         {
-            Location = new Point(24, 620),
+            Location = new Point(24, 694),
             Size = new Size(412, 12),
             Minimum = 0,
             Maximum = 100,
@@ -423,7 +498,7 @@ internal sealed class LauncherForm : Form
         var repoLink = new LinkLabel
         {
             Text = "github.com/rushVORTEX0/CS16_rushVORTEX",
-            Location = new Point(24, 644),
+            Location = new Point(24, 716),
             AutoSize = true,
             LinkColor = Color.FromArgb(56, 189, 248),
             ActiveLinkColor = Color.White,
@@ -719,11 +794,15 @@ internal sealed class LauncherForm : Form
             _hintLbl.Text = "Oyun İçi Hızlı Komut Menüsü: [H] veya [INS]  |  Raund Bilgisi: [ALT]";
             _playBtn.Text = "CS 1.6 OYNA";
             _srvBtn.Text = "LAN SUNUCU";
-            _modesLbl.Text = "Hızlı Oyun Modları (Tek Tıkla Direkt Maça Gir)";
+            _modesLbl.Text = "Hızlı Oyun Modları (Harita Seç):";
             _modeAwpBtn.Text = "AWP ARENA";
             _modeBhopBtn.Text = "BIÇAK + BHOP";
             _modeClutchBtn.Text = "1v5 CLUTCH";
             _modeChaosBtn.Text = "KAOS PARTİSİ";
+            _profileLbl.Text = "Ayar Profili & Config Yedekleme";
+            _applyProfBtn.Text = "UYGULA";
+            _exportCfgBtn.Text = "YEDEKLE";
+            _importCfgBtn.Text = "YÜKLE";
             _demoLbl.Text = "Kayıtlı Demolar (Tekrar İzle — 0 FPS Kaybı)";
             _watchBtn.Text = "İZLE";
             if (!_updateReady && !_isUpdating)
@@ -740,11 +819,15 @@ internal sealed class LauncherForm : Form
             _hintLbl.Text = "In-Game Quick Command Menu: [H] or [INS]  |  Round Info: [ALT]";
             _playBtn.Text = "PLAY CS 1.6";
             _srvBtn.Text = "LAN SERVER";
-            _modesLbl.Text = "Quick Game Modes (1-Click Instant Launch)";
+            _modesLbl.Text = "Quick Game Modes (Pick Map):";
             _modeAwpBtn.Text = "AWP ARENA";
             _modeBhopBtn.Text = "KNIFE + BHOP";
             _modeClutchBtn.Text = "1v5 CLUTCH";
             _modeChaosBtn.Text = "CHAOS PARTY";
+            _profileLbl.Text = "Config Profiles & Backup (Export / Import)";
+            _applyProfBtn.Text = "APPLY";
+            _exportCfgBtn.Text = "EXPORT";
+            _importCfgBtn.Text = "IMPORT";
             _demoLbl.Text = "Recorded Demos (Replays — 0 FPS Lag)";
             _watchBtn.Text = "WATCH";
             if (!_updateReady && !_isUpdating)
@@ -802,7 +885,152 @@ internal sealed class LauncherForm : Form
         }
     }
 
-    private void LaunchQuickMode(string cfgContent)
+    private void PopulateMaps()
+    {
+        _mapCombo.Items.Clear();
+        string[] featured = new[] { "de_dust2", "de_inferno", "de_nuke", "de_train", "de_aztec", "cs_italy" };
+        string mapsDir = Path.Combine(_baseDir, "cstrike", "maps");
+        foreach (string m in featured)
+        {
+            if (File.Exists(Path.Combine(mapsDir, m + ".bsp")))
+                _mapCombo.Items.Add(m);
+        }
+        if (Directory.Exists(mapsDir))
+        {
+            foreach (var f in new DirectoryInfo(mapsDir).GetFiles("*.bsp"))
+            {
+                string name = Path.GetFileNameWithoutExtension(f.Name);
+                if (!_mapCombo.Items.Contains(name))
+                    _mapCombo.Items.Add(name);
+            }
+        }
+        if (_mapCombo.Items.Count == 0)
+            _mapCombo.Items.Add("de_dust2");
+        _mapCombo.SelectedIndex = 0;
+    }
+
+    private void ApplySelectedProfile()
+    {
+        int idx = _profileCombo.SelectedIndex;
+        string cstrikeDir = Path.Combine(_baseDir, "cstrike");
+        string autoexecPath = Path.Combine(cstrikeDir, "autoexec.cfg");
+        string body = "";
+        if (idx == 0) // Pro Esports
+        {
+            _lowPcChk.Checked = false;
+            _perfOverlayChk.Checked = true;
+            _highPrioChk.Checked = true;
+            body = "// Profile: Pro Esports (Zero Input Lag)\r\ngl_vsync 0\r\ngl_finish 0\r\ngl_check_errors 0\r\ngl_vbo 1\r\ngl_anisotropy 4\r\nr_lighting_extended 1\r\nr_decals 128\r\nfps_max 300\r\nm_rawinput 1\r\nm_filter 0\r\nm_customaccel 0\r\nex_interp 0.01\r\ncl_updaterate 102\r\ncl_cmdrate 105\r\nrate 100000\r\ncl_perf_overlay 1\r\ncl_kd_overlay 1\r\ncl_tracers 1\r\n";
+        }
+        else if (idx == 1) // Low-PC Ultra FPS
+        {
+            _lowPcChk.Checked = true;
+            _perfOverlayChk.Checked = true;
+            _highPrioChk.Checked = true;
+            body = "// Profile: Low-PC Ultra FPS\r\ngl_vsync 0\r\ngl_finish 0\r\ngl_check_errors 0\r\ngl_vbo 1\r\ngl_msaa 0\r\ngl_fog 0\r\ngl_anisotropy 0\r\nr_dynamic 0\r\nr_decals 0\r\nr_lighting_extended 1\r\nr_sprite_lighting 0\r\ncl_tracers 0\r\nroom_off 1\r\nfps_max 300\r\nm_rawinput 1\r\nm_filter 0\r\nm_customaccel 0\r\nex_interp 0.01\r\n";
+        }
+        else // Streamer / Crisp Visuals
+        {
+            _lowPcChk.Checked = false;
+            _perfOverlayChk.Checked = true;
+            _highPrioChk.Checked = true;
+            body = "// Profile: Streamer / Crisp Visuals\r\ngl_vsync 0\r\ngl_vbo 1\r\ngl_anisotropy 16\r\nr_lighting_extended 1\r\nr_decals 256\r\nfps_max 300\r\nm_rawinput 1\r\nm_filter 0\r\ncl_perf_overlay 1\r\ncl_kd_overlay 1\r\ncl_tracers 1\r\ncl_pro_sounds 1\r\ncl_mvp_sound 1\r\n";
+        }
+        try
+        {
+            File.WriteAllText(autoexecPath, body);
+            MessageBox.Show(_isTurkish ? "Profil başarıyla uygulandı ve autoexec.cfg kaydedildi!" : "Profile applied and saved to autoexec.cfg!",
+                "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ExportConfigBackup()
+    {
+        using (var sfd = new SaveFileDialog())
+        {
+            sfd.Title = _isTurkish ? "Config Yedeğini Kaydet" : "Export Config Backup";
+            sfd.Filter = "ZIP Archive (*.zip)|*.zip";
+            sfd.FileName = "CS16_rushVORTEX_ConfigBackup.zip";
+            if (sfd.ShowDialog() != DialogResult.OK) return;
+
+            string cstrikeDir = Path.Combine(_baseDir, "cstrike");
+            string[] cfgFiles = new[] { "config.cfg", "autoexec.cfg", "opengl.cfg", "xhair_slot1.cfg", "xhair_slot2.cfg", "launcher_lang.txt" };
+            string tempDir = Path.Combine(Path.GetTempPath(), "rv_cfg_export_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+                int count = 0;
+                foreach (string cf in cfgFiles)
+                {
+                    string src = Path.Combine(cstrikeDir, cf);
+                    if (File.Exists(src))
+                    {
+                        File.Copy(src, Path.Combine(tempDir, cf), true);
+                        count++;
+                    }
+                }
+                if (File.Exists(sfd.FileName)) File.Delete(sfd.FileName);
+                System.IO.Compression.ZipFile.CreateFromDirectory(tempDir, sfd.FileName);
+                MessageBox.Show(_isTurkish
+                    ? (count + " ayar dosyası başarıyla yedeklendi:\n" + sfd.FileName)
+                    : ("Exported " + count + " config files to:\n" + sfd.FileName),
+                    "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+    }
+
+    private void ImportConfigBackup()
+    {
+        using (var ofd = new OpenFileDialog())
+        {
+            ofd.Title = _isTurkish ? "Config Yedeğini Yükle" : "Import Config Backup";
+            ofd.Filter = "ZIP Archive (*.zip)|*.zip";
+            if (ofd.ShowDialog() != DialogResult.OK) return;
+
+            string cstrikeDir = Path.Combine(_baseDir, "cstrike");
+            try
+            {
+                using (var archive = System.IO.Compression.ZipFile.OpenRead(ofd.FileName))
+                {
+                    int restored = 0;
+                    foreach (var entry in archive.Entries)
+                    {
+                        string name = Path.GetFileName(entry.FullName);
+                        if (string.IsNullOrEmpty(name)) continue;
+                        if (!name.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) && !name.Equals("launcher_lang.txt", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        string dst = Path.Combine(cstrikeDir, name);
+                        entry.ExtractToFile(dst, true);
+                        restored++;
+                    }
+                    LoadSavedLanguage();
+                    ApplyLauncherLanguage();
+                    MessageBox.Show(_isTurkish
+                        ? (restored + " ayar dosyası başarıyla geri yüklendi!")
+                        : ("Restored " + restored + " config files successfully!"),
+                        "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
+
+    private void LaunchQuickMode(string cfgContent, string overrideMap = "")
     {
         try
         {
@@ -810,7 +1038,8 @@ internal sealed class LauncherForm : Form
             File.WriteAllText(cfgPath, cfgContent);
         }
         catch { }
-        LaunchGame("+maxplayers 16 +map de_dust2");
+        string chosenMap = !string.IsNullOrEmpty(overrideMap) ? overrideMap : (_mapCombo.SelectedItem as string ?? "de_dust2");
+        LaunchGame("+maxplayers 16 +map " + chosenMap);
     }
 
     private void LaunchGame(string extraArgs = "")
@@ -827,7 +1056,7 @@ internal sealed class LauncherForm : Form
             try
             {
                 string cfgPath = Path.Combine(_baseDir, "cstrike", "rv_mode.cfg");
-                File.WriteAllText(cfgPath, "mp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_buytime 0.5\nbot_all_weapons\n");
+                File.WriteAllText(cfgPath, "mp_round_infinite 0\nmp_forcerespawn 0\nmp_autoteambalance 1\nmp_limitteams 2\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_buytime 0.5\nbot_join_team any\nbot_stop 0\nbot_all_weapons\n");
             }
             catch { }
         }
