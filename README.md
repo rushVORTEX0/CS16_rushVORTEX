@@ -5,9 +5,12 @@
 **Custom Counter-Strike 1.6 Engine, Tactical HUD, In-Game Skin Changer & Procedural Asset Pipeline built on Xash3D FWGS**
 
 ![C++](https://img.shields.io/badge/C%2B%2B-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
+![C#](https://img.shields.io/badge/C%23-239120?style=for-the-badge&logo=csharp&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![CMake](https://img.shields.io/badge/CMake-064F8C?style=for-the-badge&logo=cmake&logoColor=white)
 ![Engine](https://img.shields.io/badge/Engine-Xash3D%20FWGS-0F172A?style=for-the-badge)
+
+[![Download Release](https://img.shields.io/badge/Download-v1.0.0%20Windows%20(EXE)-059669?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
 
 *Developed by [@rushVORTEX0](https://github.com/rushVORTEX0) from Türkiye 🇹🇷*
 
@@ -35,8 +38,17 @@
     - `generate_skins.py` / `generate_valorant_skins.cpp`
     - `generate_knives.py` / `generate_gloves.py`
     - `generate_skyboxes.cpp` / `generate_ui_assets.py` / `generate_sounds.py`
-- **🌐 Quick Client & LAN Server Launchers**
-  - Ready-to-use `baslat.bat` (client) and `baslat_server.bat` (16-player LAN dedicated server on `de_dust2`).
+- **🚀 Native Windows EXE Launchers (`src/launcher`)**
+  - **`CS16_rushVORTEX.exe`** — Native C# Windows executable with embedded icon that launches the game directly with no console window flash.
+  - **`CS16_rushVORTEX_Server.exe`** — One-click dedicated LAN server launcher (16 players, `de_dust2`, port `27015`).
+
+---
+
+## ⬇️ Quick Play (Windows)
+
+1. Download **`CS16_rushVORTEX-v1.0.0-win64.zip`** from the [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest).
+2. Extract the archive to any folder.
+3. Double-click **`CS16_rushVORTEX.exe`** to play (or **`CS16_rushVORTEX_Server.exe`** to host a LAN server).
 
 ---
 
@@ -45,13 +57,12 @@
 ```text
 CS16_rushVORTEX/
 ├── src/
-│   ├── cs16-client/          # Custom Xash3D FWGS CS 1.6 client & mainui_cpp
-│   │   ├── cl_dll/           # Tactical HUD, Skin Changer & client rendering hooks
+│   ├── cs16-client/             # Custom Xash3D FWGS CS 1.6 client & mainui_cpp
+│   │   ├── cl_dll/              # Tactical HUD, Skin Changer & client rendering hooks
 │   │   └── 3rdparty/mainui_cpp/ # Custom UI menus (SkinChanger, Gameplay, Crosshair)
-│   ├── hasar_proxy/          # Native C++ Win32 DLL proxy module
-│   └── tools/                # Python & C++ procedural skin/knife/glove/skybox/audio generators
-├── baslat.bat                # Client launcher
-└── baslat_server.bat         # Dedicated LAN server launcher
+│   ├── hasar_proxy/             # Native C++ Win32 DLL proxy module
+│   ├── launcher/                # Native C# Windows EXE launchers (Game & LAN Server)
+│   └── tools/                   # Python & C++ procedural skin/knife/glove/skybox/audio generators
 ```
 
 ---
@@ -77,8 +88,8 @@ python src/tools/generate_gloves.py
 
 ### 3. Launch
 Place the compiled binaries alongside your `cstrike/` and `valve/` directories and run:
-- `baslat.bat` to start the client
-- `baslat_server.bat` to host a local LAN server
+- **`CS16_rushVORTEX.exe`** to start the game
+- **`CS16_rushVORTEX_Server.exe`** to host a local LAN server
 
 ---
 
