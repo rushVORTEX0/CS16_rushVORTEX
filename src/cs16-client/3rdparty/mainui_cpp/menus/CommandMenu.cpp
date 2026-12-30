@@ -35,6 +35,7 @@ private:
 	void ToggleNoTeamLimit();
 	void ToggleInfAmmo();
 	void ToggleBotDM();
+	void ToggleLowPcMode();
 	void OnBotDiffChanged();
 
 	// Column 1: Bots
@@ -58,6 +59,7 @@ private:
 	CMenuCheckBox    noTeamLimitChk;
 	CMenuCheckBox    infAmmoChk;
 	CMenuCheckBox    botDmChk;
+	CMenuCheckBox    lowPcModeChk;
 
 	// Column 3: Quick Maps & Shortcuts
 	CMenuPicButton   mapDust2Btn;
@@ -139,6 +141,18 @@ void CMenuCommandPanel::ToggleInfAmmo()
 void CMenuCommandPanel::ToggleBotDM()
 {
 	EngFuncs::CvarSetValue( "bot_deathmatch", botDmChk.bChecked ? 1.0f : 0.0f );
+}
+
+void CMenuCommandPanel::ToggleLowPcMode()
+{
+	if( lowPcModeChk.bChecked )
+	{
+		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_msaa 0; gl_fog 0; gl_anisotropy 0; r_dynamic 0; r_decals 0; r_lighting_extended 0; r_sprite_lighting 0; cl_tracers 0; room_off 1; m_rawinput 1; m_filter 0; m_customaccel 0; fps_max 300\n" );
+	}
+	else
+	{
+		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_anisotropy 4; r_decals 128; r_lighting_extended 1; cl_tracers 1; fps_max 300\n" );
+	}
 }
 
 void CMenuCommandPanel::OnBotDiffChanged()
@@ -234,28 +248,30 @@ void CMenuCommandPanel::_Init()
 		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_autoteambalance 1; mp_limitteams 2; mp_roundtime 1.75; mp_freezetime 3; mp_startmoney 800; sv_infinite_ammo 0; sv_cheats 0; sv_restart 1\n", true );
 	} );
 
-	muteRadioBtn.SetNameAndStatus( "Low-PC Ultra FPS Boost", "Zero input lag + max FPS for old PCs (VSync off, decals 0, VBO on)." );
-	muteRadioBtn.SetRect( c2, y2, w, bh ); y2 += step + 14;
+	muteRadioBtn.SetNameAndStatus( "Mute Bot Radio", "Silence bot radio chatter (bot_chatter off)." );
+	muteRadioBtn.SetRect( c2, y2, w, bh ); y2 += step + 12;
 	muteRadioBtn.onReleased.pExtra = this;
-	SET_EVENT_MULTI( muteRadioBtn.onReleased, {
-		((CMenuCommandPanel*)pExtra)->ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_msaa 0; gl_fog 0; gl_anisotropy 0; r_dynamic 0; r_decals 0; r_lighting_extended 0; r_sprite_lighting 0; cl_tracers 0; room_off 1; m_rawinput 1; m_filter 0; m_customaccel 0; fps_max 300; bot_chatter off\n" );
-	} );
+	SET_EVENT_MULTI( muteRadioBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "bot_chatter off\n" ); } );
 
 	autoBalanceChk.SetNameAndStatus( "Auto Team Balance", "Automatically equalize teams at round end (mp_autoteambalance)." );
-	autoBalanceChk.SetRect( c2, y2, 24, 24 ); y2 += 40;
+	autoBalanceChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	autoBalanceChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleAutoBalance );
 
 	noTeamLimitChk.SetNameAndStatus( "Unlock Teams (1v10)", "Disable team size limit & auto-balance (mp_limitteams 0)." );
-	noTeamLimitChk.SetRect( c2, y2, 24, 24 ); y2 += 40;
+	noTeamLimitChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	noTeamLimitChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleNoTeamLimit );
 
 	infAmmoChk.SetNameAndStatus( "Infinite Ammo", "Never run out of bullets (sv_infinite_ammo 1)." );
-	infAmmoChk.SetRect( c2, y2, 24, 24 ); y2 += 40;
+	infAmmoChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	infAmmoChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleInfAmmo );
 
 	botDmChk.SetNameAndStatus( "Bot Deathmatch Mode", "Make bots play aggressively like FFA deathmatch (bot_deathmatch)." );
-	botDmChk.SetRect( c2, y2, 24, 24 );
+	botDmChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	botDmChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleBotDM );
+
+	lowPcModeChk.SetNameAndStatus( "Low-PC Ultra FPS Mode", "Toggle extreme FPS boost for old PCs (decals/tracers/aniso off, VBO on)." );
+	lowPcModeChk.SetRect( c2, y2, 24, 24 );
+	lowPcModeChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleLowPcMode );
 
 	// --- COLUMN 3: QUICK MAPS & SHORTCUTS ---
 	int y3 = 112;
@@ -308,7 +324,7 @@ void CMenuCommandPanel::_Init()
 
 	AddItem( restartBtn ); AddItem( moneyBtn ); AddItem( warmupBtn );
 	AddItem( normalBtn ); AddItem( muteRadioBtn );
-	AddItem( autoBalanceChk ); AddItem( noTeamLimitChk ); AddItem( infAmmoChk ); AddItem( botDmChk );
+	AddItem( autoBalanceChk ); AddItem( noTeamLimitChk ); AddItem( infAmmoChk ); AddItem( botDmChk ); AddItem( lowPcModeChk );
 
 	AddItem( mapDust2Btn ); AddItem( mapInfernoBtn ); AddItem( mapNukeBtn );
 	AddItem( mapTrainBtn ); AddItem( mapAztecBtn ); AddItem( mapItalyBtn );
@@ -326,6 +342,7 @@ void CMenuCommandPanel::_VidInit()
 	noTeamLimitChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_limitteams" ) == 0.0f );
 	infAmmoChk.bChecked     = ( EngFuncs::GetCvarFloat( "sv_infinite_ammo" ) != 0.0f );
 	botDmChk.bChecked       = ( EngFuncs::GetCvarFloat( "bot_deathmatch" ) != 0.0f );
+	lowPcModeChk.bChecked   = ( EngFuncs::GetCvarFloat( "r_decals" ) <= 0.0f && EngFuncs::GetCvarFloat( "gl_anisotropy" ) <= 0.0f );
 }
 
 ADD_MENU( menu_cmdpanel, CMenuCommandPanel, UI_CommandPanel_Menu );
