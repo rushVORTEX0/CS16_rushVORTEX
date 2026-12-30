@@ -953,47 +953,38 @@ void CStudioModelRenderer::StudioSetupBones(void)
 
 			if ( !iIsKnife )
 			{
-				// Rifle / Pistol inspect around receiver centroid (X=14 fwd, Y=-3.5*right, Z=-5.0)
-				// Phase 1 (u=0..0.48): Show left painted side cleanly in center of screen
-				// Phase 2 (u=0.48..0.82): Roll smoothly to show top/right side & bolt
+				// Rifle / Pistol inspect around receiver centroid:
+				// Subtle, realistic CS2 showcase angles so BOTH arms stay natural & never swing across screen
 				float sideFlip = 0.0f;
 				if ( u > 0.48f && u < 0.82f )
 					sideFlip = sinf( ( ( u - 0.48f ) / 0.34f ) * (float)M_PI );
 
-				float irz = ( 34.0f - 12.0f * sideFlip ) * env * rightSign;  // Turn receiver toward viewer
-				float irx = ( -20.0f + 46.0f * sideFlip ) * env * rightSign; // Roll left side -> right side
-				float iry = ( -6.0f + 4.0f * sinf( u * (float)M_PI ) ) * env;
+				float irz = ( 20.0f - 8.0f * sideFlip ) * env * rightSign;
+				float irx = ( -12.0f + 28.0f * sideFlip ) * env * rightSign;
+				float iry = ( -4.0f + 2.0f * sinf( u * (float)M_PI ) ) * env;
 
-				// Bring slightly centered & elevated in local viewmodel space (+X fwd, +Y left, +Z up)
-				float itx = -1.2f * env;
-				float ity =  2.4f * env * rightSign;
-				float itz =  1.2f * env;
+				float itx = -0.8f * env;
+				float ity =  1.6f * env * rightSign;
+				float itz =  0.9f * env;
 
 				buildPivotRotMat( irx, iry, irz, 14.0f, -3.5f * rightSign, -5.0f, itx, ity, itz, rootInspMat );
 				bApplyRootInspect = true;
 			}
-			else if ( !bIsProceduralKnife )
-			{
-				// Classic / custom knife subtle smooth wrist showcase around hand centroid
-				float sway = sinf( u * 2.0f * (float)M_PI );
-				float irz = ( 22.0f * env + 14.0f * sway * env ) * rightSign;
-				float irx = ( -14.0f * env + 18.0f * sway * env ) * rightSign;
-				float iry = -5.0f * env;
-				buildPivotRotMat( irx, iry, irz, 12.0f, -3.0f * rightSign, -4.5f, -0.6f * env, 1.6f * env * rightSign, 1.0f * env, rootInspMat );
-				bApplyRootInspect = true;
-			}
 			else
 			{
-				// Procedural custom knife: organic wrist & forearm follow-through synchronized with blade/handle flip
-				float whip = sinf( u * 2.0f * (float)M_PI );
-				float irz = ( 12.0f * env + 8.0f * whip * env ) * rightSign;
-				float irx = ( -10.0f * env + 10.0f * whip * env ) * rightSign;
-				float iry = -5.0f * env;
-				buildPivotRotMat( irx, iry, irz, 11.0f, -2.5f * rightSign, -4.5f, -0.4f * env, 1.4f * env * rightSign, 1.1f * env, rootInspMat );
+				// Knives: DO NOT rotate the root bone (that would swing the left arm to the right!).
+				// Instead, we apply wrist rotation strictly to Bone_Righthand below so the left arm stays 100% still!
+				float sway = sinf( u * 2.0f * (float)M_PI );
+				float irx = ( -10.0f * env + 14.0f * sway * env );
+				float iry = ( -6.0f * env );
+				float irz = ( 14.0f * env + 10.0f * sway * env );
+				buildPivotRotMat( irx, iry, irz, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f * env, rootInspMat );
 				bApplyRootInspect = true;
 			}
 		}
 	}
+
+	bool bKnifeRightHandOnly = ( bApplyRootInspect && g_bHoldingKnife );
 
 	for (i = 0; i < m_pStudioHeader->numbones; i++)
 	{
@@ -1002,6 +993,13 @@ void CStudioModelRenderer::StudioSetupBones(void)
 		bonematrix[0][3] = pos[i][0];
 		bonematrix[1][3] = pos[i][1];
 		bonematrix[2][3] = pos[i][2];
+
+		if ( bKnifeRightHandOnly && !strcmp( pbones[i].name, "Bone_Righthand" ) )
+		{
+			float tmp[3][4];
+			ConcatTransforms( bonematrix, rootInspMat, tmp );
+			MatrixCopy( tmp, bonematrix );
+		}
 
 		if ( bApplyKnifeAnim )
 		{
@@ -1041,7 +1039,7 @@ void CStudioModelRenderer::StudioSetupBones(void)
 					bonematrix[1][3] = -bonematrix[1][3];
 				}
 
-				if ( bApplyRootInspect )
+				if ( bApplyRootInspect && !bKnifeRightHandOnly )
 				{
 					float inspTmp[3][4];
 					ConcatTransforms( rootInspMat, bonematrix, inspTmp );
