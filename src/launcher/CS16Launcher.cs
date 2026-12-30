@@ -9,13 +9,13 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("CS16_rushVORTEX")]
-[assembly: AssemblyDescription("CS16_rushVORTEX Modern Tactical Launcher")]
+[assembly: AssemblyDescription("CS16_rushVORTEX Modern Tactical Launcher & Auto-Updater")]
 [assembly: AssemblyProduct("CS16_rushVORTEX")]
-[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyVersion("1.0.5.0")]
 
 internal sealed class LauncherForm : Form
 {
-    private const string CurrentVersion = "v1.0.4";
+    private const string CurrentVersion = "v1.0.5";
     private const string ReleasesApiUrl = "https://api.github.com/repos/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string ReleasesWebUrl = "https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string RepoWebUrl     = "https://github.com/rushVORTEX0/CS16_rushVORTEX";
@@ -27,12 +27,21 @@ internal sealed class LauncherForm : Form
     private readonly CheckBox _perfOverlayChk;
     private readonly CheckBox _highPrioChk;
     private readonly ComboBox _demoCombo;
+    private readonly Button _playBtn;
+    private readonly Button _srvBtn;
+    private readonly Button _updateBtn;
+    private readonly ProgressBar _updateProgress;
     private readonly LinkLabel _updateLink;
+
+    private string _latestTag = "";
+    private string _patchDownloadUrl = "";
+    private bool _isUpdating = false;
 
     private static readonly Color BgDark      = Color.FromArgb(15, 23, 42);
     private static readonly Color CardDark    = Color.FromArgb(22, 31, 45);
     private static readonly Color BorderCol   = Color.FromArgb(43, 58, 80);
     private static readonly Color AccentAmber = Color.FromArgb(245, 166, 35);
+    private static readonly Color AccentGreen = Color.FromArgb(16, 185, 129);
     private static readonly Color TextLight   = Color.FromArgb(230, 237, 245);
     private static readonly Color TextMuted   = Color.FromArgb(159, 176, 199);
 
@@ -41,7 +50,7 @@ internal sealed class LauncherForm : Form
         _baseDir = baseDir;
 
         Text = "CS16_rushVORTEX Launcher";
-        ClientSize = new Size(460, 540);
+        ClientSize = new Size(460, 568);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -186,7 +195,7 @@ internal sealed class LauncherForm : Form
         card.Controls.Add(hintLbl);
 
         // Primary Play Button
-        var playBtn = new Button
+        _playBtn = new Button
         {
             Text = "PLAY CS 1.6",
             Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
@@ -197,12 +206,12 @@ internal sealed class LauncherForm : Form
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand
         };
-        playBtn.FlatAppearance.BorderSize = 0;
-        playBtn.Click += (s, e) => LaunchGame();
-        Controls.Add(playBtn);
+        _playBtn.FlatAppearance.BorderSize = 0;
+        _playBtn.Click += (s, e) => LaunchGame();
+        Controls.Add(_playBtn);
 
         // LAN Server Button
-        var srvBtn = new Button
+        _srvBtn = new Button
         {
             Text = "LAN SERVER",
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
@@ -213,10 +222,10 @@ internal sealed class LauncherForm : Form
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand
         };
-        srvBtn.FlatAppearance.BorderColor = BorderCol;
-        srvBtn.FlatAppearance.BorderSize = 1;
-        srvBtn.Click += (s, e) => LaunchLanServer();
-        Controls.Add(srvBtn);
+        _srvBtn.FlatAppearance.BorderColor = BorderCol;
+        _srvBtn.FlatAppearance.BorderSize = 1;
+        _srvBtn.Click += (s, e) => LaunchLanServer();
+        Controls.Add(_srvBtn);
 
         // Recorded Demos / Replay Card
         var demoCard = new Panel
@@ -284,11 +293,11 @@ internal sealed class LauncherForm : Form
 
         RefreshDemos();
 
-        // GitHub Auto-Update Status
+        // GitHub 1-Click Auto-Update Row
         _updateLink = new LinkLabel
         {
             Text = "Checking GitHub for updates...",
-            Location = new Point(24, 474),
+            Location = new Point(24, 476),
             AutoSize = true,
             LinkColor = TextMuted,
             ActiveLinkColor = AccentAmber,
@@ -301,10 +310,37 @@ internal sealed class LauncherForm : Form
         };
         Controls.Add(_updateLink);
 
+        _updateBtn = new Button
+        {
+            Text = "UPDATE GAME",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Location = new Point(312, 470),
+            Size = new Size(124, 30),
+            BackColor = AccentGreen,
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Visible = false
+        };
+        _updateBtn.FlatAppearance.BorderSize = 0;
+        _updateBtn.Click += (s, e) => StartAutoUpdate();
+        Controls.Add(_updateBtn);
+
+        _updateProgress = new ProgressBar
+        {
+            Location = new Point(24, 506),
+            Size = new Size(412, 12),
+            Minimum = 0,
+            Maximum = 100,
+            Style = ProgressBarStyle.Continuous,
+            Visible = false
+        };
+        Controls.Add(_updateProgress);
+
         var repoLink = new LinkLabel
         {
             Text = "github.com/rushVORTEX0/CS16_rushVORTEX",
-            Location = new Point(24, 502),
+            Location = new Point(24, 530),
             AutoSize = true,
             LinkColor = Color.FromArgb(56, 189, 248),
             ActiveLinkColor = Color.White,
@@ -316,7 +352,7 @@ internal sealed class LauncherForm : Form
         };
         Controls.Add(repoLink);
 
-        AcceptButton = playBtn;
+        AcceptButton = _playBtn;
         Shown += (s, e) => CheckForUpdatesAsync();
     }
 
@@ -329,27 +365,48 @@ internal sealed class LauncherForm : Form
                 ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
                 var req = (HttpWebRequest)WebRequest.Create(ReleasesApiUrl);
                 req.UserAgent = "CS16_rushVORTEX-Launcher";
-                req.Timeout = 5000;
+                req.Timeout = 6000;
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var reader = new StreamReader(resp.GetResponseStream()))
                 {
                     string json = reader.ReadToEnd();
-                    var m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-                    if (m.Success)
+                    var tagMatch = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+                    if (tagMatch.Success)
                     {
-                        string latest = m.Groups[1].Value.Trim();
+                        string latest = tagMatch.Groups[1].Value.Trim();
                         bool isNewer = !string.Equals(latest, CurrentVersion, StringComparison.OrdinalIgnoreCase);
+
+                        // Prefer fast -patch.zip asset for 1-click auto-update, fallback to any .zip
+                        string patchUrl = "";
+                        foreach (Match am in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.zip)\""))
+                        {
+                            string u = am.Groups[1].Value;
+                            if (u.IndexOf("patch", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                patchUrl = u;
+                                break;
+                            }
+                            if (string.IsNullOrEmpty(patchUrl))
+                                patchUrl = u;
+                        }
+
+                        _latestTag = latest;
+                        _patchDownloadUrl = patchUrl;
+
                         BeginInvoke((Action)(() =>
                         {
                             if (isNewer)
                             {
-                                _updateLink.Text = "Update available: " + latest + " — Click to download on GitHub";
+                                _updateLink.Text = "New update ready: " + latest;
                                 _updateLink.LinkColor = AccentAmber;
+                                _updateBtn.Text = "UPDATE " + latest;
+                                _updateBtn.Visible = true;
                             }
                             else
                             {
                                 _updateLink.Text = "Up to date (" + CurrentVersion + ")";
-                                _updateLink.LinkColor = Color.FromArgb(34, 197, 94);
+                                _updateLink.LinkColor = AccentGreen;
+                                _updateBtn.Visible = false;
                             }
                         }));
                         return;
@@ -358,7 +415,7 @@ internal sealed class LauncherForm : Form
             }
             catch
             {
-                // Offline or rate-limited — fail silently
+                // Offline or rate-limited
             }
 
             try
@@ -373,46 +430,136 @@ internal sealed class LauncherForm : Form
         });
     }
 
-    private void LaunchGame()
+    private void StartAutoUpdate()
     {
-        string enginePath = Path.Combine(_baseDir, "xash3d.exe");
-        if (!File.Exists(enginePath))
+        if (_isUpdating) return;
+
+        if (string.IsNullOrEmpty(_patchDownloadUrl))
         {
-            MessageBox.Show("xash3d.exe not found in:\n" + _baseDir, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            // No zip patch attached to latest release — open GitHub release page
+            try { Process.Start(new ProcessStartInfo(ReleasesWebUrl) { UseShellExecute = true }); } catch { }
             return;
         }
 
-        string args = "-game cstrike -console -noforcemparms -noforcemaccel -noforcemspd +exec autoexec.cfg";
-        args += (_modeCombo.SelectedIndex == 0) ? " -fullscreen" : " -windowed";
+        _isUpdating = true;
+        _playBtn.Enabled = false;
+        _srvBtn.Enabled = false;
+        _updateBtn.Enabled = false;
+        _updateBtn.Text = "UPDATING...";
+        _updateProgress.Value = 0;
+        _updateProgress.Visible = true;
+        _updateLink.Text = "Downloading " + _latestTag + "...";
+        _updateLink.LinkColor = AccentAmber;
 
-        string resSel = _resCombo.SelectedItem as string ?? "";
-        var rm = Regex.Match(resSel, @"(\d+)x(\d+)");
-        if (rm.Success)
-            args += " -width " + rm.Groups[1].Value + " -height " + rm.Groups[2].Value;
+        string tempZip = Path.Combine(Path.GetTempPath(), "CS16_rushVORTEX_update_" + _latestTag + ".zip");
+        try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
 
-        args += _perfOverlayChk.Checked ? " +cl_perf_overlay 1" : " +cl_perf_overlay 0";
+        ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+        var wc = new WebClient();
+        wc.Headers.Add("User-Agent", "CS16_rushVORTEX-Launcher");
+        wc.DownloadProgressChanged += (s, e) =>
+        {
+            try
+            {
+                BeginInvoke((Action)(() =>
+                {
+                    _updateProgress.Value = Math.Max(0, Math.Min(100, e.ProgressPercentage));
+                    double rxMB = e.BytesReceived / (1024.0 * 1024.0);
+                    double totMB = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive / (1024.0 * 1024.0) : 0.0;
+                    _updateLink.Text = totMB > 0
+                        ? string.Format("Downloading {0}... {1}% ({2:0.1} / {3:0.1} MB)", _latestTag, e.ProgressPercentage, rxMB, totMB)
+                        : string.Format("Downloading {0}... {1:0.1} MB", _latestTag, rxMB);
+                }));
+            }
+            catch { }
+        };
+        wc.DownloadFileCompleted += (s, e) =>
+        {
+            wc.Dispose();
+            if (e.Error != null)
+            {
+                BeginInvoke((Action)(() =>
+                {
+                    _isUpdating = false;
+                    _playBtn.Enabled = true;
+                    _srvBtn.Enabled = true;
+                    _updateBtn.Enabled = true;
+                    _updateBtn.Text = "UPDATE " + _latestTag;
+                    _updateProgress.Visible = false;
+                    _updateLink.Text = "Update failed — click to open GitHub";
+                    MessageBox.Show("Auto-update download failed:\n" + e.Error.Message, "CS16_rushVORTEX Updater", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }));
+                return;
+            }
 
-        if (_lowPcChk.Checked)
-            args += " +gl_vsync 0 +gl_check_errors 0 +gl_vbo 1 +gl_msaa 0 +gl_fog 0 +gl_anisotropy 0 +r_dynamic 0 +r_decals 0 +cl_tracers 0 +room_off 1 +fps_max 300";
+            BeginInvoke((Action)(() => ApplyDownloadedPatch(tempZip)));
+        };
 
         try
         {
-            var proc = Process.Start(new ProcessStartInfo
+            wc.DownloadFileAsync(new Uri(_patchDownloadUrl), tempZip);
+        }
+        catch (Exception ex)
+        {
+            wc.Dispose();
+            _isUpdating = false;
+            _playBtn.Enabled = true;
+            _srvBtn.Enabled = true;
+            _updateBtn.Enabled = true;
+            _updateProgress.Visible = false;
+            MessageBox.Show("Failed to start update:\n" + ex.Message, "CS16_rushVORTEX Updater", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ApplyDownloadedPatch(string tempZip)
+    {
+        _updateLink.Text = "Installing " + _latestTag + " & restarting...";
+        _updateProgress.Value = 100;
+
+        // Close running game if open so DLLs can be replaced cleanly
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("xash3d"))
             {
-                FileName = enginePath,
-                Arguments = args,
-                WorkingDirectory = _baseDir,
+                try { p.Kill(); p.WaitForExit(1500); } catch { }
+            }
+        }
+        catch { }
+
+        string gameDir = _baseDir.TrimEnd('\\', '/');
+        string launcherExe = Path.Combine(gameDir, "CS16_rushVORTEX.exe");
+        string helperBat = Path.Combine(Path.GetTempPath(), "rv_apply_update.cmd");
+
+        // Self-deleting helper waits for Launcher to exit, extracts patch directly into game folder,
+        // preserves user config.cfg & xhair_slot*.cfg, and relaunches updated CS16_rushVORTEX.exe!
+        string batContent =
+            "@echo off\r\n" +
+            "timeout /t 1 /nobreak >nul\r\n" +
+            "tar.exe -xf \"" + tempZip + "\" -C \"" + gameDir + "\"\r\n" +
+            "del /f /q \"" + tempZip + "\" >nul 2>&1\r\n" +
+            "start \"\" \"" + launcherExe + "\"\r\n" +
+            "del /f /q \"%~f0\" >nul 2>&1\r\n";
+
+        try
+        {
+            File.WriteAllText(helperBat, batContent);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/c \"" + helperBat + "\"",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                CreateNoWindow = true,
                 UseShellExecute = false
             });
-            if (proc != null && _highPrioChk.Checked)
-            {
-                try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
-            }
             Close();
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Failed to launch game:\n" + ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            _isUpdating = false;
+            _playBtn.Enabled = true;
+            _srvBtn.Enabled = true;
+            _updateBtn.Enabled = true;
+            MessageBox.Show("Failed to apply update:\n" + ex.Message, "CS16_rushVORTEX Updater", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -466,6 +613,49 @@ internal sealed class LauncherForm : Form
         }
     }
 
+    private void LaunchGame()
+    {
+        string enginePath = Path.Combine(_baseDir, "xash3d.exe");
+        if (!File.Exists(enginePath))
+        {
+            MessageBox.Show("xash3d.exe not found in:\n" + _baseDir, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        string args = "-game cstrike -console -noforcemparms -noforcemaccel -noforcemspd +exec autoexec.cfg";
+        args += (_modeCombo.SelectedIndex == 0) ? " -fullscreen" : " -windowed";
+
+        string resSel = _resCombo.SelectedItem as string ?? "";
+        var rm = Regex.Match(resSel, @"(\d+)x(\d+)");
+        if (rm.Success)
+            args += " -width " + rm.Groups[1].Value + " -height " + rm.Groups[2].Value;
+
+        args += _perfOverlayChk.Checked ? " +cl_perf_overlay 1" : " +cl_perf_overlay 0";
+
+        if (_lowPcChk.Checked)
+            args += " +gl_vsync 0 +gl_check_errors 0 +gl_vbo 1 +gl_msaa 0 +gl_fog 0 +gl_anisotropy 0 +r_dynamic 0 +r_decals 0 +cl_tracers 0 +room_off 1 +fps_max 300";
+
+        try
+        {
+            var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = enginePath,
+                Arguments = args,
+                WorkingDirectory = _baseDir,
+                UseShellExecute = false
+            });
+            if (proc != null && _highPrioChk.Checked)
+            {
+                try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
+            }
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Failed to launch game:\n" + ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private void LaunchLanServer()
     {
         string srvPath = Path.Combine(_baseDir, "CS16_rushVORTEX_Server.exe");
@@ -496,7 +686,6 @@ internal static class Program
     {
         string baseDir = AppDomain.CurrentDomain.BaseDirectory;
 
-        // Allow instant bypass via --direct CLI flag if needed
         if (args.Length > 0 && string.Equals(args[0], "--direct", StringComparison.OrdinalIgnoreCase))
         {
             string enginePath = Path.Combine(baseDir, "xash3d.exe");
