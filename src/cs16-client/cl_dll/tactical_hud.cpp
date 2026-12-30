@@ -32,6 +32,7 @@ static cvar_t *cl_killstreak_hud = NULL;
 static cvar_t *cl_speedometer = NULL;
 static cvar_t *cl_keystrokes = NULL;
 static cvar_t *cl_hud_stats = NULL;
+static cvar_t *cl_perf_overlay = NULL;
 static cvar_t *cl_c4_timer = NULL;
 static cvar_t *cl_c4_duration = NULL;
 static cvar_t *cl_modern_hud = NULL;
@@ -85,6 +86,7 @@ static float g_flBombPlantTime = 0.0f;
 static float g_flBombTotalDuration = 45.0f;
 
 static float g_flSmoothFPS = 60.0f;
+static float g_flSmoothFrameMs = 16.6f;
 
 // Live state fed from HUD widgets when cl_modern_hud == 1
 static int   g_iHudHealth = 100;
@@ -402,6 +404,7 @@ void TacticalHUD_Init( void )
 	cl_speedometer     = CVAR_CREATE( "cl_speedometer", "1", FCVAR_ARCHIVE );
 	cl_keystrokes      = CVAR_CREATE( "cl_keystrokes", "0", FCVAR_ARCHIVE );
 	cl_hud_stats       = CVAR_CREATE( "cl_hud_stats", "1", FCVAR_ARCHIVE );
+	cl_perf_overlay    = CVAR_CREATE( "cl_perf_overlay", "1", FCVAR_ARCHIVE );
 	cl_c4_timer        = CVAR_CREATE( "cl_c4_timer", "1", FCVAR_ARCHIVE );
 	cl_c4_duration     = CVAR_CREATE( "cl_c4_duration", "45", FCVAR_ARCHIVE );
 	cl_modern_hud      = CVAR_CREATE( "cl_modern_hud", "1", FCVAR_ARCHIVE );
@@ -654,11 +657,12 @@ void TacticalHUD_DrawOverlays( float flTime )
 		}
 	}
 
-	// Smooth FPS tracking
+	// Smooth FPS & Frame Time (ms) tracking
 	if ( gHUD.m_flTimeDelta > 0.0001f && gHUD.m_flTimeDelta < 1.0f )
 	{
 		float inst = 1.0f / (float)gHUD.m_flTimeDelta;
 		g_flSmoothFPS = g_flSmoothFPS * 0.92f + inst * 0.08f;
+		g_flSmoothFrameMs = g_flSmoothFrameMs * 0.90f + ( (float)gHUD.m_flTimeDelta * 1000.0f ) * 0.10f;
 	}
 
 	const bool isModern = TacticalHUD_IsModernHud();
@@ -900,6 +904,41 @@ void TacticalHUD_DrawOverlays( float flTime )
 
 		DrawUtils::SetConsoleTextColor( 0.90f, 0.93f, 0.97f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, statsBuf );
+	}
+
+	// --- Toggleable Live Performance Overlay (FPS | Frame Time ms | Ping ms) ---
+	if ( cl_perf_overlay && cl_perf_overlay->value )
+	{
+		int pingMs = 0;
+		cl_entity_t *localEnt = gEngfuncs.GetLocalPlayer();
+		if ( localEnt && localEnt->index >= 1 && localEnt->index <= MAX_PLAYERS )
+		{
+			gEngfuncs.pfnGetPlayerInfo( localEnt->index, &g_PlayerInfoList[localEnt->index] );
+			pingMs = g_PlayerInfoList[localEnt->index].ping;
+		}
+		if ( pingMs < 0 ) pingMs = 0;
+
+		int fpsInt = (int)( g_flSmoothFPS + 0.5f );
+		char perfBuf[96];
+		_snprintf( perfBuf, sizeof( perfBuf ) - 1, "%d FPS  |  %.1f ms  |  %d PING", fpsInt, g_flSmoothFrameMs, pingMs );
+		perfBuf[sizeof( perfBuf ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( perfBuf );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = ( isModern ? 150 : 12 ) + ( ( cl_hud_stats && cl_hud_stats->value ) ? 24 : 0 );
+
+		int ar = 34, ag = 197, ab = 94; // Emerald (>= 120 FPS)
+		if ( fpsInt < 60 )       { ar = 239; ag = 68;  ab = 68;  } // Red
+		else if ( fpsInt < 120 ) { ar = 245; ag = 166; ab = 35;  } // Amber
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 205 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 175 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, ar, ag, ab, 255 );
+
+		DrawUtils::SetConsoleTextColor( 0.88f, 0.94f, 0.98f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, perfBuf );
 	}
 
 	// --- Bhop Speedometer (u/s) + Optional Keystrokes ---

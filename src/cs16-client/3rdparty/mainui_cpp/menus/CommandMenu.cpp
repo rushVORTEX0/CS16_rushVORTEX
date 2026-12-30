@@ -1,6 +1,8 @@
 /*
-Quick In-Game Command & Bot Control Menu (by rushVORTEX)
-Opened / toggled via INS key (bind "INS" "menu_cmdpanel")
+Quick In-Game Command, Bot, Practice & Fun Menu (by rushVORTEX)
+Opened / toggled directly in-game via H or INS key
+Tab 0: BOTS & MATCH     (Bot controls, match rules, Low-PC FPS mode, Perf Overlay, quick maps)
+Tab 1: PRACTICE & FUN   (Auto-Bhop/Surf, Low Gravity, Noclip, God Mode, FFA DM, Infinite Ammo/Nades)
 */
 
 #include "Framework.h"
@@ -19,25 +21,41 @@ static const char *g_szBotDiffs[] = {
 class CMenuCommandPanel : public CMenuFramework
 {
 public:
-	CMenuCommandPanel() : CMenuFramework( "CMenuCommandPanel" ), m_iOpenedTime( 0 ) { }
+	CMenuCommandPanel() : CMenuFramework( "CMenuCommandPanel" ), m_iOpenedTime( 0 ), curTab( 0 ) { }
 
 	bool KeyDown( int key ) override;
 
 private:
 	int m_iOpenedTime;
+	int curTab;
+
 	void _Init() override;
 	void _VidInit() override;
+	void SwitchTab( int tab );
 	void ClosePanel();
 	void ExecCmd( const char *cmd, bool closeMenu = false );
+
+	// Tab 0 callbacks
 	void ToggleBotStop();
 	void ToggleBotKnives();
 	void ToggleAutoBalance();
 	void ToggleNoTeamLimit();
-	void ToggleInfAmmo();
-	void ToggleBotDM();
 	void ToggleLowPcMode();
+	void TogglePerfOverlay();
 	void OnBotDiffChanged();
 
+	// Tab 1 callbacks
+	void ToggleBhopSurf();
+	void ToggleLowGravity();
+	void ToggleFfaDm();
+	void ToggleInfAmmo();
+	void ToggleInfNades();
+	void ToggleInstantRespawn();
+
+	// Tab strip
+	CMenuPicButton   tabBtns[2];
+
+	// --- TAB 0: BOTS & MATCH ---
 	// Column 1: Bots
 	CMenuPicButton   addBotTBtn;
 	CMenuPicButton   addBotCTBtn;
@@ -49,7 +67,7 @@ private:
 	CMenuCheckBox    botKnivesChk;
 	CMenuSpinControl botDiffSpin;
 
-	// Column 2: Match & Team Rules
+	// Column 2: Match & Optimization
 	CMenuPicButton   restartBtn;
 	CMenuPicButton   moneyBtn;
 	CMenuPicButton   warmupBtn;
@@ -57,17 +75,31 @@ private:
 	CMenuPicButton   muteRadioBtn;
 	CMenuCheckBox    autoBalanceChk;
 	CMenuCheckBox    noTeamLimitChk;
-	CMenuCheckBox    infAmmoChk;
-	CMenuCheckBox    botDmChk;
 	CMenuCheckBox    lowPcModeChk;
+	CMenuCheckBox    perfOverlayChk;
 
-	// Column 3: Quick Maps & Shortcuts
+	// Column 3: Quick Maps
 	CMenuPicButton   mapDust2Btn;
 	CMenuPicButton   mapInfernoBtn;
 	CMenuPicButton   mapNukeBtn;
 	CMenuPicButton   mapTrainBtn;
 	CMenuPicButton   mapAztecBtn;
 	CMenuPicButton   mapItalyBtn;
+
+	// --- TAB 1: PRACTICE, BHOP & FUN ---
+	CMenuCheckBox    bhopSurfChk;
+	CMenuCheckBox    lowGravChk;
+	CMenuPicButton   noclipBtn;
+	CMenuPicButton   godBtn;
+	CMenuPicButton   giveWeaponsBtn;
+
+	CMenuCheckBox    ffaDmChk;
+	CMenuCheckBox    infAmmoChk;
+	CMenuCheckBox    infNadesChk;
+	CMenuCheckBox    instantRespawnChk;
+	CMenuPicButton   resetFunBtn;
+
+	// Shared shortcuts (Column 3 bottom)
 	CMenuPicButton   skinsBtn;
 	CMenuPicButton   xhairBtn;
 	CMenuPicButton   closeBtn;
@@ -85,7 +117,6 @@ bool CMenuCommandPanel::KeyDown( int key )
 {
 	if( key == K_INS || key == 'h' || key == 'H' || key == K_ESCAPE )
 	{
-		// Ignore the same keypress that just opened the panel from in-game bind
 		if( key != K_ESCAPE && ( uiStatic.realTime - m_iOpenedTime ) < 250 )
 			return true;
 		ClosePanel();
@@ -100,6 +131,54 @@ void CMenuCommandPanel::ExecCmd( const char *cmd, bool closeMenu )
 	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 	if( closeMenu )
 		ClosePanel();
+}
+
+void CMenuCommandPanel::SwitchTab( int tab )
+{
+	curTab = tab;
+	bool t0 = ( tab == 0 );
+	bool t1 = ( tab == 1 );
+
+	tabBtns[0].bSelected = t0;
+	tabBtns[1].bSelected = t1;
+
+	addBotTBtn.SetVisibility( t0 );
+	addBotCTBtn.SetVisibility( t0 );
+	addBots4Btn.SetVisibility( t0 );
+	match5v5Btn.SetVisibility( t0 );
+	kickBotsBtn.SetVisibility( t0 );
+	killBotsBtn.SetVisibility( t0 );
+	botStopChk.SetVisibility( t0 );
+	botKnivesChk.SetVisibility( t0 );
+	botDiffSpin.SetVisibility( t0 );
+
+	restartBtn.SetVisibility( t0 );
+	moneyBtn.SetVisibility( t0 );
+	warmupBtn.SetVisibility( t0 );
+	normalBtn.SetVisibility( t0 );
+	muteRadioBtn.SetVisibility( t0 );
+	autoBalanceChk.SetVisibility( t0 );
+	noTeamLimitChk.SetVisibility( t0 );
+	lowPcModeChk.SetVisibility( t0 );
+	perfOverlayChk.SetVisibility( t0 );
+
+	mapDust2Btn.SetVisibility( t0 );
+	mapInfernoBtn.SetVisibility( t0 );
+	mapNukeBtn.SetVisibility( t0 );
+	mapTrainBtn.SetVisibility( t0 );
+	mapAztecBtn.SetVisibility( t0 );
+	mapItalyBtn.SetVisibility( t0 );
+
+	bhopSurfChk.SetVisibility( t1 );
+	lowGravChk.SetVisibility( t1 );
+	noclipBtn.SetVisibility( t1 );
+	godBtn.SetVisibility( t1 );
+	giveWeaponsBtn.SetVisibility( t1 );
+	ffaDmChk.SetVisibility( t1 );
+	infAmmoChk.SetVisibility( t1 );
+	infNadesChk.SetVisibility( t1 );
+	instantRespawnChk.SetVisibility( t1 );
+	resetFunBtn.SetVisibility( t1 );
 }
 
 void CMenuCommandPanel::ToggleBotStop()
@@ -131,28 +210,17 @@ void CMenuCommandPanel::ToggleNoTeamLimit()
 	}
 }
 
-void CMenuCommandPanel::ToggleInfAmmo()
-{
-	if( infAmmoChk.bChecked )
-		EngFuncs::CvarSetValue( "sv_cheats", 1.0f );
-	EngFuncs::CvarSetValue( "sv_infinite_ammo", infAmmoChk.bChecked ? 1.0f : 0.0f );
-}
-
-void CMenuCommandPanel::ToggleBotDM()
-{
-	EngFuncs::CvarSetValue( "bot_deathmatch", botDmChk.bChecked ? 1.0f : 0.0f );
-}
-
 void CMenuCommandPanel::ToggleLowPcMode()
 {
 	if( lowPcModeChk.bChecked )
-	{
 		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_msaa 0; gl_fog 0; gl_anisotropy 0; r_dynamic 0; r_decals 0; r_lighting_extended 0; r_sprite_lighting 0; cl_tracers 0; room_off 1; m_rawinput 1; m_filter 0; m_customaccel 0; fps_max 300\n" );
-	}
 	else
-	{
 		ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_anisotropy 4; r_decals 128; r_lighting_extended 1; cl_tracers 1; fps_max 300\n" );
-	}
+}
+
+void CMenuCommandPanel::TogglePerfOverlay()
+{
+	EngFuncs::CvarSetValue( "cl_perf_overlay", perfOverlayChk.bChecked ? 1.0f : 0.0f );
 }
 
 void CMenuCommandPanel::OnBotDiffChanged()
@@ -160,21 +228,79 @@ void CMenuCommandPanel::OnBotDiffChanged()
 	EngFuncs::CvarSetValue( "bot_difficulty", botDiffSpin.GetCurrentValue() );
 }
 
+void CMenuCommandPanel::ToggleBhopSurf()
+{
+	if( bhopSurfChk.bChecked )
+		ExecCmd( "sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 100\n" );
+	else
+		ExecCmd( "sv_autobunnyhopping 0; sv_enablebunnyhopping 0; sv_airaccelerate 10\n" );
+}
+
+void CMenuCommandPanel::ToggleLowGravity()
+{
+	ExecCmd( lowGravChk.bChecked ? "sv_gravity 200\n" : "sv_gravity 800\n" );
+}
+
+void CMenuCommandPanel::ToggleFfaDm()
+{
+	if( ffaDmChk.bChecked )
+	{
+		ExecCmd( "mp_freeforall 1; mp_forcerespawn 1; mp_free_armor 2; bot_deathmatch 1\n" );
+		instantRespawnChk.bChecked = true;
+	}
+	else
+	{
+		ExecCmd( "mp_freeforall 0; mp_forcerespawn 0; mp_free_armor 0; bot_deathmatch 0\n" );
+		instantRespawnChk.bChecked = false;
+	}
+}
+
+void CMenuCommandPanel::ToggleInfAmmo()
+{
+	if( infAmmoChk.bChecked )
+		ExecCmd( "sv_cheats 1; mp_infinite_ammo 2; sv_infinite_ammo 1\n" );
+	else
+		ExecCmd( "mp_infinite_ammo 0; sv_infinite_ammo 0\n" );
+}
+
+void CMenuCommandPanel::ToggleInfNades()
+{
+	EngFuncs::CvarSetValue( "mp_infinite_grenades", infNadesChk.bChecked ? 1.0f : 0.0f );
+}
+
+void CMenuCommandPanel::ToggleInstantRespawn()
+{
+	EngFuncs::CvarSetValue( "mp_forcerespawn", instantRespawnChk.bChecked ? 1.0f : 0.0f );
+}
+
 void CMenuCommandPanel::_Init()
 {
 	banner.szName = "QUICK COMMAND MENU  [H / INS]";
-	banner.SetRect( 56, 28, 860, 56 );
+	banner.SetRect( 56, 22, 860, 52 );
 	AddItem( banner );
+
+	// 2-Tab Strip
+	tabBtns[0].SetNameAndStatus( "BOTS & MATCH", "Bot controls, match rules, Low-PC FPS mode, Perf Overlay & quick maps." );
+	tabBtns[0].SetRect( 56, 84, 286, 36 );
+	tabBtns[0].onReleased.pExtra = this;
+	SET_EVENT_MULTI( tabBtns[0].onReleased, { ((CMenuCommandPanel*)pExtra)->SwitchTab( 0 ); } );
+	AddItem( tabBtns[0] );
+
+	tabBtns[1].SetNameAndStatus( "PRACTICE / BHOP / FUN", "Auto-Bhop, Surf AirAccel, Low Gravity, Noclip, God Mode & FFA DM." );
+	tabBtns[1].SetRect( 368, 84, 286, 36 );
+	tabBtns[1].onReleased.pExtra = this;
+	SET_EVENT_MULTI( tabBtns[1].onReleased, { ((CMenuCommandPanel*)pExtra)->SwitchTab( 1 ); } );
+	AddItem( tabBtns[1] );
 
 	const int c1 = 56;
 	const int c2 = 368;
 	const int c3 = 680;
 	const int w  = 286;
-	const int bh = 38;
-	const int step = 46;
+	const int bh = 36;
+	const int step = 44;
 
-	// --- COLUMN 1: BOT CONTROLS ---
-	int y1 = 112;
+	// ================= TAB 0: BOTS & MATCH =================
+	int y1 = 138;
 
 	addBotTBtn.SetNameAndStatus( "+1 Bot (Terrorist)", "Add 1 bot to Terrorist team (bot_add_t)." );
 	addBotTBtn.SetRect( c1, y1, w, bh ); y1 += step;
@@ -207,11 +333,11 @@ void CMenuCommandPanel::_Init()
 	SET_EVENT_MULTI( killBotsBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "bot_kill\n" ); } );
 
 	botStopChk.SetNameAndStatus( "Freeze / Stop Bots", "Pause all bot movement & shooting for aim practice (bot_stop)." );
-	botStopChk.SetRect( c1, y1, 24, 24 ); y1 += 38;
+	botStopChk.SetRect( c1, y1, 24, 24 ); y1 += 36;
 	botStopChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleBotStop );
 
 	botKnivesChk.SetNameAndStatus( "Knives Only Bots", "Restrict bots to knives only (bot_knives_only)." );
-	botKnivesChk.SetRect( c1, y1, 24, 24 ); y1 += 62;
+	botKnivesChk.SetRect( c1, y1, 24, 24 ); y1 += 60;
 	botKnivesChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleBotKnives );
 
 	static CStringArrayModel diffModel( g_szBotDiffs, 4 );
@@ -221,8 +347,8 @@ void CMenuCommandPanel::_Init()
 	botDiffSpin.onChanged = VoidCb( &CMenuCommandPanel::OnBotDiffChanged );
 	botDiffSpin.SetRect( c1, y1, w, 32 );
 
-	// --- COLUMN 2: MATCH & TEAM RULES ---
-	int y2 = 112;
+	// Column 2: Match & Optimization
+	int y2 = 138;
 
 	restartBtn.SetNameAndStatus( "Restart Round (1s)", "Restart the current match in 1 second (sv_restart 1)." );
 	restartBtn.SetRect( c2, y2, w, bh ); y2 += step;
@@ -238,14 +364,14 @@ void CMenuCommandPanel::_Init()
 	warmupBtn.SetRect( c2, y2, w, bh ); y2 += step;
 	warmupBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( warmupBtn.onReleased, {
-		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_cheats 1; mp_autoteambalance 0; mp_limitteams 0; mp_roundtime 9; mp_freezetime 0; mp_startmoney 16000; mp_buytime 99; sv_infinite_ammo 1; impulse 101; sv_restart 1\n", true );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_cheats 1; mp_autoteambalance 0; mp_limitteams 0; mp_roundtime 9; mp_freezetime 0; mp_startmoney 16000; mp_buytime 99; mp_infinite_ammo 2; sv_infinite_ammo 1; impulse 101; sv_restart 1\n", true );
 	} );
 
 	normalBtn.SetNameAndStatus( "Standard Match Rules", "Restore 1.75m round, $800 start money, normal ammo & cheats off." );
 	normalBtn.SetRect( c2, y2, w, bh ); y2 += step;
 	normalBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( normalBtn.onReleased, {
-		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_autoteambalance 1; mp_limitteams 2; mp_roundtime 1.75; mp_freezetime 3; mp_startmoney 800; sv_infinite_ammo 0; sv_cheats 0; sv_restart 1\n", true );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_autoteambalance 1; mp_limitteams 2; mp_roundtime 1.75; mp_freezetime 3; mp_startmoney 800; mp_infinite_ammo 0; sv_infinite_ammo 0; sv_cheats 0; sv_restart 1\n", true );
 	} );
 
 	muteRadioBtn.SetNameAndStatus( "Mute Bot Radio", "Silence bot radio chatter (bot_chatter off)." );
@@ -261,20 +387,16 @@ void CMenuCommandPanel::_Init()
 	noTeamLimitChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	noTeamLimitChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleNoTeamLimit );
 
-	infAmmoChk.SetNameAndStatus( "Infinite Ammo", "Never run out of bullets (sv_infinite_ammo 1)." );
-	infAmmoChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
-	infAmmoChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleInfAmmo );
-
-	botDmChk.SetNameAndStatus( "Bot Deathmatch Mode", "Make bots play aggressively like FFA deathmatch (bot_deathmatch)." );
-	botDmChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
-	botDmChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleBotDM );
-
 	lowPcModeChk.SetNameAndStatus( "Low-PC Ultra FPS Mode", "Toggle extreme FPS boost for old PCs (decals/tracers/aniso off, VBO on)." );
-	lowPcModeChk.SetRect( c2, y2, 24, 24 );
+	lowPcModeChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	lowPcModeChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleLowPcMode );
 
-	// --- COLUMN 3: QUICK MAPS & SHORTCUTS ---
-	int y3 = 112;
+	perfOverlayChk.SetNameAndStatus( "Live Perf Overlay (FPS/ms)", "Toggle live FPS, Frame Time (ms) & Ping HUD overlay (cl_perf_overlay)." );
+	perfOverlayChk.SetRect( c2, y2, 24, 24 );
+	perfOverlayChk.onChanged = VoidCb( &CMenuCommandPanel::TogglePerfOverlay );
+
+	// Column 3: Quick Maps
+	int y3 = 138;
 
 	mapDust2Btn.SetNameAndStatus( "Map: de_dust2", "Switch map immediately to de_dust2." );
 	mapDust2Btn.SetRect( c3, y3, w, bh ); y3 += step;
@@ -302,20 +424,71 @@ void CMenuCommandPanel::_Init()
 	SET_EVENT_MULTI( mapAztecBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "changelevel de_aztec\n", true ); } );
 
 	mapItalyBtn.SetNameAndStatus( "Map: cs_italy", "Switch map immediately to cs_italy." );
-	mapItalyBtn.SetRect( c3, y3, w, bh ); y3 += step + 14;
-	mapItalyBtn.onReleased.pExtra = this;
-	SET_EVENT_MULTI( mapItalyBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "changelevel cs_italy\n", true ); } );
+	mapItalyBtn.SetRect( c3, y3, w, bh );
 
+	// ================= TAB 1: PRACTICE / BHOP / FUN =================
+	int fy1 = 152;
+	bhopSurfChk.SetNameAndStatus( "Auto-Bhop & Surf (AA 100)", "Hold Space to auto-bhop + unlock speed cap & sv_airaccelerate 100." );
+	bhopSurfChk.SetRect( c1, fy1, 24, 24 ); fy1 += 44;
+	bhopSurfChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleBhopSurf );
+
+	lowGravChk.SetNameAndStatus( "Low Gravity Mode (200)", "Switch between Moon Gravity (200) and Normal Gravity (800)." );
+	lowGravChk.SetRect( c1, fy1, 24, 24 ); fy1 += 56;
+	lowGravChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleLowGravity );
+
+	noclipBtn.SetNameAndStatus( "Toggle Noclip (Fly)", "Fly freely through walls (requires sv_cheats 1)." );
+	noclipBtn.SetRect( c1, fy1, w, 40 ); fy1 += 50;
+	noclipBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( noclipBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_cheats 1; noclip\n", true ); } );
+
+	godBtn.SetNameAndStatus( "Toggle God Mode", "Become invincible to damage (requires sv_cheats 1)." );
+	godBtn.SetRect( c1, fy1, w, 40 ); fy1 += 50;
+	godBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( godBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_cheats 1; god\n", true ); } );
+
+	giveWeaponsBtn.SetNameAndStatus( "Give AK47 + AWP + Deagle", "Spawn top rifles, pistol & grenades immediately." );
+	giveWeaponsBtn.SetRect( c1, fy1, w, 40 );
+	giveWeaponsBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( giveWeaponsBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_cheats 1; give weapon_ak47; give weapon_awp; give weapon_deagle; give weapon_hegrenade; give weapon_flashbang\n", true );
+	} );
+
+	int fy2 = 152;
+	ffaDmChk.SetNameAndStatus( "FFA Deathmatch Mode", "Everyone vs Everyone + instant respawn + free armor." );
+	ffaDmChk.SetRect( c2, fy2, 24, 24 ); fy2 += 44;
+	ffaDmChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleFfaDm );
+
+	infAmmoChk.SetNameAndStatus( "Infinite Ammo", "Unlimited reserve & clip ammo (mp_infinite_ammo 2)." );
+	infAmmoChk.SetRect( c2, fy2, 24, 24 ); fy2 += 44;
+	infAmmoChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleInfAmmo );
+
+	infNadesChk.SetNameAndStatus( "Infinite Grenades", "Unlimited HE, Flash & Smoke grenades (mp_infinite_grenades 1)." );
+	infNadesChk.SetRect( c2, fy2, 24, 24 ); fy2 += 44;
+	infNadesChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleInfNades );
+
+	instantRespawnChk.SetNameAndStatus( "Instant Respawn", "Respawn immediately after dying (mp_forcerespawn 1)." );
+	instantRespawnChk.SetRect( c2, fy2, 24, 24 ); fy2 += 56;
+	instantRespawnChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleInstantRespawn );
+
+	resetFunBtn.SetNameAndStatus( "Reset All Fun Modes", "Restore normal gravity, bhop off, FFA off, cheats off." );
+	resetFunBtn.SetRect( c2, fy2, w, 42 );
+	resetFunBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( resetFunBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_gravity 800; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; sv_airaccelerate 10; mp_freeforall 0; mp_forcerespawn 0; mp_infinite_ammo 0; mp_infinite_grenades 0; sv_infinite_ammo 0; bot_deathmatch 0; sv_cheats 0\n" );
+		((CMenuCommandPanel*)pExtra)->_VidInit();
+	} );
+
+	// Shared Column 3 bottom shortcuts
 	skinsBtn.SetNameAndStatus( "Open Skin Changer", "Jump directly to weapon skins, knives, gloves & skyboxes." );
-	skinsBtn.SetRect( c3, y3, w, bh ); y3 += step;
+	skinsBtn.SetRect( c3, 418, w, 38 );
 	skinsBtn.onReleased = UI_SkinChanger_Menu;
 
 	xhairBtn.SetNameAndStatus( "Open Crosshair Studio", "Customize crosshair presets and live preview." );
-	xhairBtn.SetRect( c3, y3, w, bh ); y3 += step + 14;
+	xhairBtn.SetRect( c3, 466, w, 38 );
 	xhairBtn.onReleased = UI_Crosshair_Menu;
 
 	closeBtn.SetNameAndStatus( "Close Menu  [H / INS / ESC]", "Return to the game." );
-	closeBtn.SetRect( c3, y3, w, 42 );
+	closeBtn.SetRect( c3, 526, w, 44 );
 	closeBtn.onReleased = VoidCb( &CMenuCommandPanel::ClosePanel );
 
 	AddItem( addBotTBtn ); AddItem( addBotCTBtn ); AddItem( addBots4Btn );
@@ -324,25 +497,38 @@ void CMenuCommandPanel::_Init()
 
 	AddItem( restartBtn ); AddItem( moneyBtn ); AddItem( warmupBtn );
 	AddItem( normalBtn ); AddItem( muteRadioBtn );
-	AddItem( autoBalanceChk ); AddItem( noTeamLimitChk ); AddItem( infAmmoChk ); AddItem( botDmChk ); AddItem( lowPcModeChk );
+	AddItem( autoBalanceChk ); AddItem( noTeamLimitChk ); AddItem( lowPcModeChk ); AddItem( perfOverlayChk );
 
 	AddItem( mapDust2Btn ); AddItem( mapInfernoBtn ); AddItem( mapNukeBtn );
 	AddItem( mapTrainBtn ); AddItem( mapAztecBtn ); AddItem( mapItalyBtn );
+
+	AddItem( bhopSurfChk ); AddItem( lowGravChk ); AddItem( noclipBtn ); AddItem( godBtn ); AddItem( giveWeaponsBtn );
+	AddItem( ffaDmChk ); AddItem( infAmmoChk ); AddItem( infNadesChk ); AddItem( instantRespawnChk ); AddItem( resetFunBtn );
+
 	AddItem( skinsBtn ); AddItem( xhairBtn ); AddItem( closeBtn );
+	SwitchTab( 0 );
 }
 
 void CMenuCommandPanel::_VidInit()
 {
-	m_iOpenedTime = uiStatic.realTime;
+	m_iOpenedTime           = uiStatic.realTime;
 	botStopChk.bChecked     = ( EngFuncs::GetCvarFloat( "bot_stop" ) != 0.0f );
 	botKnivesChk.bChecked   = ( EngFuncs::GetCvarFloat( "bot_knives_only" ) != 0.0f );
 	botDiffSpin.UpdateEditable();
 
 	autoBalanceChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_autoteambalance" ) != 0.0f );
 	noTeamLimitChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_limitteams" ) == 0.0f );
-	infAmmoChk.bChecked     = ( EngFuncs::GetCvarFloat( "sv_infinite_ammo" ) != 0.0f );
-	botDmChk.bChecked       = ( EngFuncs::GetCvarFloat( "bot_deathmatch" ) != 0.0f );
 	lowPcModeChk.bChecked   = ( EngFuncs::GetCvarFloat( "r_decals" ) <= 0.0f && EngFuncs::GetCvarFloat( "gl_anisotropy" ) <= 0.0f );
+	perfOverlayChk.bChecked = ( EngFuncs::GetCvarFloat( "cl_perf_overlay" ) != 0.0f );
+
+	bhopSurfChk.bChecked       = ( EngFuncs::GetCvarFloat( "sv_autobunnyhopping" ) != 0.0f );
+	lowGravChk.bChecked        = ( EngFuncs::GetCvarFloat( "sv_gravity" ) < 400.0f );
+	ffaDmChk.bChecked          = ( EngFuncs::GetCvarFloat( "mp_freeforall" ) != 0.0f );
+	infAmmoChk.bChecked        = ( EngFuncs::GetCvarFloat( "mp_infinite_ammo" ) != 0.0f || EngFuncs::GetCvarFloat( "sv_infinite_ammo" ) != 0.0f );
+	infNadesChk.bChecked       = ( EngFuncs::GetCvarFloat( "mp_infinite_grenades" ) != 0.0f );
+	instantRespawnChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_forcerespawn" ) != 0.0f );
+
+	SwitchTab( curTab );
 }
 
 ADD_MENU( menu_cmdpanel, CMenuCommandPanel, UI_CommandPanel_Menu );
