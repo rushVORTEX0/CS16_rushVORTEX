@@ -419,7 +419,12 @@ int CHudDeathNotice :: MsgFunc_DeathMsg( const char *pszName, int iSize, void *p
 	if ( isLocalKill )
 	{
 		bool isKnifeKill = ( killedwith && strstr( killedwith, "knife" ) != NULL );
-		TacticalHUD_OnLocalKillEx( rgDeathNoticeList[i].szVictim, headshot != 0, isKnifeKill );
+		TacticalHUD_OnLocalKillEx( rgDeathNoticeList[i].szVictim, headshot != 0, isKnifeKill, ( killedwith && killedwith[0] && killedwith[1] ) ? ( killedwith + 2 ) : "" );
+	}
+	else if ( !rgDeathNoticeList[i].bNonPlayerKill && !rgDeathNoticeList[i].bSuicide )
+	{
+		bool isKnifeKill = ( killedwith && strstr( killedwith, "knife" ) != NULL );
+		TacticalHUD_OnAnyKill( killer, rgDeathNoticeList[i].szKiller, isKnifeKill );
 	}
 	if ( isLocalVictim )
 	{

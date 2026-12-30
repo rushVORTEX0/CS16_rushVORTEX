@@ -41,6 +41,8 @@ static cvar_t *cl_perf_overlay = NULL;
 static cvar_t *cl_clutch_mode = NULL;
 static cvar_t *cl_chaos_mode = NULL;
 static cvar_t *cl_quick_mode = NULL;
+static cvar_t *cl_gungame = NULL;
+static cvar_t *cl_weapon_roulette = NULL;
 static cvar_t *cl_lan_announce = NULL;
 static cvar_t *cl_lang = NULL;
 static cvar_t *cl_mvp_sound = NULL;
@@ -81,23 +83,101 @@ static DamageArcEntry g_DmgArcs[MAX_DMG_ARCS];
 
 static bool  g_bInClutch = false;
 static int   g_iClutchEnemies = 0;
+static int   g_iClutchPeakEnemies = 0;
 static float g_flClutchStart = -1.0f;
+
+// --- Trickshot Detector & In-Match Medals State ---
+static bool  g_bRoundFirstBloodDone = false;
+static int   g_iPrevFOV = 90;
+static float g_flLastScopeTime = -100.0f;
+static float g_flLastJumpTime = -100.0f;
+
+static char  g_szMedalTitle[64] = "";
+static char  g_szMedalSub[96] = "";
+static int   g_iMedalR = 250, g_iMedalG = 204, g_iMedalB = 21;
+static float g_flMedalStart = -100.0f;
+static float g_flMedalEnd = -1.0f;
+
+// --- Weapon Roulette Mode State ---
+struct RouletteWeapon
+{
+	const char *displayName;
+	const char *cvarWeapon;
+	const char *giveCmd;
+	const char *modelSubstr;
+	bool        isSecondary;
+	int         r, g, b;
+};
+
+static const RouletteWeapon g_RouletteWeapons[] = {
+	{ "AK-47",              "ak47",    "weapon_ak47",    "ak47",    false, 245, 166,  35 },
+	{ "M4A1 CARBINE",       "m4a1",    "weapon_m4a1",    "m4a1",    false,  56, 189, 248 },
+	{ "AWP SNIPER",         "awp",     "weapon_awp",     "awp",     false, 250, 204,  21 },
+	{ "SCOUT SNIPER",       "scout",   "weapon_scout",   "scout",   false,  96, 165, 250 },
+	{ "M249 MACHINE GUN",   "m249",    "weapon_m249",    "m249",    false, 239,  68,  68 },
+	{ "XM1014 SHOTGUN",     "xm1014",  "weapon_xm1014",  "xm1014",  false, 251, 146,  60 },
+	{ "P90 RUSH",           "p90",     "weapon_p90",     "p90",     false, 192, 132, 252 },
+	{ "MP5 NAVY",           "mp5navy", "weapon_mp5navy", "mp5",     false,  52, 211, 153 },
+	{ "AUG SCOPE",          "aug",     "weapon_aug",     "aug",     false, 163, 230,  53 },
+	{ "SG-552 COMMANDO",    "sg552",   "weapon_sg552",   "sg552",   false, 248, 113, 113 },
+	{ "DESERT EAGLE",       "deagle",  "weapon_deagle",  "deagle",  true,  245, 186,  45 },
+	{ "DUAL ELITES",        "elite",   "weapon_elite",   "elite",   true,  232,  78, 182 },
+};
+static const int NUM_ROULETTE_WEAPONS = (int)( sizeof( g_RouletteWeapons ) / sizeof( g_RouletteWeapons[0] ) );
+static bool  g_bRouletteWasEnabled = false;
+static int   g_iRouletteWeapon = -1;
+static float g_flRouletteBannerEnd = -1.0f;
+static float g_flRouletteEnforceNext = -1.0f;
+static float g_flLastRouletteRollTime = -100.0f;
 
 static int  g_iRoundKills = 0;
 static int  g_iRoundHeadshots = 0;
 static int  g_iRoundDmgTaken = 0;
+static int  g_iRoundArmorDmgTaken = 0;
 static int  g_iRoundHitsTaken = 0;
 static bool g_bShowDeathSummary = false;
+static float g_flRoundEndRecapEnd = -1.0f;
 static char g_szLastKiller[64] = "";
 static char g_szLastWeapon[32] = "";
 static bool g_bLastDeathHS = false;
+
+struct RoundKillEntry
+{
+	char victim[48];
+	char weapon[24];
+	bool headshot;
+	bool isKnife;
+};
+static const int MAX_ROUND_KILL_LOG = 12;
+static RoundKillEntry g_RoundKillLog[MAX_ROUND_KILL_LOG];
+static int g_iRoundKillLogCount = 0;
+
+// Snapshot of previous round's combat recap kept visible through the 3s freeze time
+static int  g_iPrevRecapKills = 0;
+static int  g_iPrevRecapHS = 0;
+static int  g_iPrevRecapDmg = 0;
+static int  g_iPrevRecapArmor = 0;
+static int  g_iPrevRecapHits = 0;
+static bool g_bPrevRecapDead = false;
+static char g_szPrevRecapKiller[64] = "";
+static char g_szPrevRecapWeapon[32] = "";
+static bool g_bPrevRecapDeathHS = false;
+static RoundKillEntry g_PrevRecapLog[MAX_ROUND_KILL_LOG];
+static int  g_iPrevRecapLogCount = 0;
+static float g_flPrevRecapStart = -100.0f;
+static float g_flPrevRecapEnd = -1.0f;
 
 static float g_flHitmarkerEnd = -1.0f;
 static bool  g_bHitmarkerHS = false;
 static float g_flKillFlashEnd = -1.0f;
 
 static int   g_iKillStreak = 0;
+static float g_flKillStreakStart = -1.0f;
 static float g_flKillStreakEnd = -1.0f;
+static char  g_szKillBannerVictim[48] = "";
+static char  g_szKillBannerWeapon[24] = "";
+static bool  g_bKillBannerHS = false;
+static bool  g_bKillBannerKnife = false;
 
 static bool  g_bBombPlanted = false;
 static float g_flBombPlantTime = 0.0f;
@@ -262,10 +342,42 @@ static void Vortex_ChatAnnounce( const char *msg )
 {
 	if ( !msg || !msg[0] )
 		return;
-	char colored[192];
-	_snprintf( colored, sizeof( colored ) - 1, "\x04[VORTEX]\x01 %s\n", msg );
+	char colored[224];
+	_snprintf( colored, sizeof( colored ) - 1, "\x04>> [rushVORTEX]\x01 %s\n", msg );
 	colored[sizeof( colored ) - 1] = '\0';
 	gHUD.m_SayText.SayTextPrint( colored, (int)strlen( colored ), 0 );
+}
+
+// Clean, single, eye-catching framed chat shoutout (fits CS 1.6 chat width, zero duplicates!)
+static void Vortex_ChatShout( const char *tag, const char *detail, bool broadcastLan = false )
+{
+	(void)broadcastLan;
+	if ( !tag || !tag[0] )
+		return;
+	const char *sep = "\x04----------------------------------\n";
+	gHUD.m_SayText.SayTextPrint( sep, (int)strlen( sep ), 0 );
+
+	char line[96];
+	if ( detail && detail[0] )
+		_snprintf( line, sizeof( line ) - 1, "\x04>> [VORTEX] \x03%s \x01%s\n", tag, detail );
+	else
+		_snprintf( line, sizeof( line ) - 1, "\x04>> [VORTEX] \x03%s\n", tag );
+	line[sizeof( line ) - 1] = '\0';
+	gHUD.m_SayText.SayTextPrint( line, (int)strlen( line ), 0 );
+	gHUD.m_SayText.SayTextPrint( sep, (int)strlen( sep ), 0 );
+}
+
+static void TriggerMedalBanner( const char *title, const char *sub, int r, int g, int b, const char *wavPath )
+{
+	strncpy( g_szMedalTitle, title ? title : "", sizeof( g_szMedalTitle ) - 1 );
+	g_szMedalTitle[sizeof( g_szMedalTitle ) - 1] = '\0';
+	strncpy( g_szMedalSub, sub ? sub : "", sizeof( g_szMedalSub ) - 1 );
+	g_szMedalSub[sizeof( g_szMedalSub ) - 1] = '\0';
+	g_iMedalR = r; g_iMedalG = g; g_iMedalB = b;
+	g_flMedalStart = gHUD.m_flTime;
+	g_flMedalEnd = gHUD.m_flTime + 3.8f;
+	if ( wavPath && wavPath[0] && cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+		PlaySound( wavPath, 0.85f );
 }
 
 static void Chaos_RollNextRule( float flTime )
@@ -319,6 +431,295 @@ static void __CmdFunc_ChaosOff( void )
 	g_iChaosRule = -1;
 	g_flChaosBannerEnd = -1.0f;
 	Chaos_ResetPhysics();
+}
+
+// --- Native Gun Game Mode (12-Level Weapon Ladder) ---
+struct GunGameStage
+{
+	const char *displayName;
+	const char *cvarWeapon;   // name for mp_*_default_weapons_* ("" for knife)
+	const char *giveCmd;      // weapon_xxx for give & select
+	const char *modelSubstr;  // substring in viewmodel name
+	bool        isSecondary;  // true for pistols
+	bool        isKnife;
+};
+
+static const GunGameStage g_GunGameStages[] = {
+	{ "M4A1",         "m4a1",    "weapon_m4a1",    "m4a1",    false, false },
+	{ "AK-47",        "ak47",    "weapon_ak47",    "ak47",    false, false },
+	{ "AUG",          "aug",     "weapon_aug",     "aug",     false, false },
+	{ "SG-552",       "sg552",   "weapon_sg552",   "sg552",   false, false },
+	{ "AWP",          "awp",     "weapon_awp",     "awp",     false, false },
+	{ "P90",          "p90",     "weapon_p90",     "p90",     false, false },
+	{ "MP5",          "mp5navy", "weapon_mp5navy", "mp5",     false, false },
+	{ "M3 SHOTGUN",   "m3",      "weapon_m3",      "m3",      false, false },
+	{ "DEAGLE",       "deagle",  "weapon_deagle",  "deagle",  true,  false },
+	{ "USP",          "usp",     "weapon_usp",     "usp",     true,  false },
+	{ "GLOCK-18",     "glock18", "weapon_glock18", "glock",   true,  false },
+	{ "GOLDEN KNIFE", "",        "weapon_knife",   "knife",   false, true  },
+};
+
+static const int NUM_GUNGAME_STAGES = (int)( sizeof( g_GunGameStages ) / sizeof( g_GunGameStages[0] ) );
+static bool  g_bGunGameWasEnabled = false;
+static int   g_iGunGameLevel = 0;
+static int   g_GunGamePlayerLvl[MAX_PLAYERS + 1];
+static char  g_szGunGameWinner[64] = "";
+static float g_flGunGameBannerEnd = -1.0f;
+static float g_flGunGameEnforceNext = -1.0f;
+static bool  g_bGunGameVictory = false;
+static float g_flGunGameVictoryRestartAt = -1.0f;
+
+static void GunGame_DeclareWinner( const char *winnerName, float flTime )
+{
+	if ( g_bGunGameVictory )
+		return;
+	const char *wName = ( winnerName && winnerName[0] ) ? winnerName : "Player";
+	strncpy( g_szGunGameWinner, wName, sizeof( g_szGunGameWinner ) - 1 );
+	g_szGunGameWinner[sizeof( g_szGunGameWinner ) - 1] = '\0';
+
+	g_bGunGameVictory = true;
+	g_flGunGameBannerEnd = flTime + 6.5f;
+	g_flGunGameVictoryRestartAt = flTime + 6.0f;
+
+	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+		PlaySound( "rushvortex/ace_chord.wav", 0.94f );
+
+	bool tr = HUD_IsTR();
+	char detail[140];
+	_snprintf( detail, sizeof( detail ) - 1, "%s  (12/12 %s!)",
+		g_szGunGameWinner, tr ? "ALTIN BICAK" : "GOLDEN KNIFE" );
+	detail[sizeof( detail ) - 1] = '\0';
+	Vortex_ChatShout( tr ? "SILAH YARISI KAZANANI" : "GUN GAME WINNER", detail, true );
+}
+
+static void GunGame_ApplyLevel( int lvl, float flTime, bool isLevelUp )
+{
+	if ( lvl < 0 ) lvl = 0;
+	if ( lvl >= NUM_GUNGAME_STAGES ) lvl = NUM_GUNGAME_STAGES - 1;
+	g_iGunGameLevel = lvl;
+	g_bGunGameVictory = false;
+	g_flGunGameVictoryRestartAt = -1.0f;
+	g_flGunGameBannerEnd = flTime + 3.5f;
+	g_flGunGameEnforceNext = flTime + 0.55f;
+
+	const GunGameStage &st = g_GunGameStages[lvl];
+	char cmd[256];
+	if ( st.isKnife )
+	{
+		gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"\n" );
+		gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+		gEngfuncs.pfnClientCmd( "drop; weapon_knife\n" );
+	}
+	else if ( st.isSecondary )
+	{
+		gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"\n" );
+		_snprintf( cmd, sizeof( cmd ) - 1, "mp_ct_default_weapons_secondary \"%s\"; mp_t_default_weapons_secondary \"%s\"\n", st.cvarWeapon, st.cvarWeapon );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+		_snprintf( cmd, sizeof( cmd ) - 1, "drop; give %s; %s\n", st.giveCmd, st.giveCmd );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+	}
+	else
+	{
+		_snprintf( cmd, sizeof( cmd ) - 1, "mp_ct_default_weapons_primary \"%s\"; mp_t_default_weapons_primary \"%s\"\n", st.cvarWeapon, st.cvarWeapon );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+		gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+		_snprintf( cmd, sizeof( cmd ) - 1, "drop; give %s; %s\n", st.giveCmd, st.giveCmd );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+	}
+
+	if ( isLevelUp )
+	{
+		if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+			PlaySound( "rushvortex/gg_levelup.wav", 0.78f );
+
+		char chatMsg[140];
+		_snprintf( chatMsg, sizeof( chatMsg ) - 1, "%s [%d/%d]: %s!",
+			HTR( "GUN GAME LEVEL UP", "SILAH YARISI SEVIYE" ), lvl + 1, NUM_GUNGAME_STAGES, st.displayName );
+		chatMsg[sizeof( chatMsg ) - 1] = '\0';
+		Vortex_ChatAnnounce( chatMsg );
+	}
+}
+
+static void GunGame_Start( float flTime )
+{
+	if ( cl_chaos_mode && cl_chaos_mode->value != 0.0f )
+	{
+		gEngfuncs.Cvar_Set( "cl_chaos_mode", "0" );
+		g_bChaosWasEnabled = false;
+		g_iChaosRule = -1;
+	}
+	g_bGunGameWasEnabled = true;
+	g_bGunGameVictory = false;
+	g_szGunGameWinner[0] = '\0';
+	g_flGunGameVictoryRestartAt = -1.0f;
+	memset( g_GunGamePlayerLvl, 0, sizeof( g_GunGamePlayerLvl ) );
+
+	// FFA + Random Spawns + Zero ground weapon drops + No C4 Bomb + 2s spawn immunity!
+	gEngfuncs.pfnClientCmd( "sv_cheats 1; sys_timescale 1; mp_buytime 0; mp_freezetime 1; mp_free_armor 2; mp_give_player_c4 0\n" );
+	gEngfuncs.pfnClientCmd( "mp_freeforall 1; mp_randomspawn 3; mp_forcerespawn 1; bot_deathmatch 1; bot_all_weapons\n" );
+	gEngfuncs.pfnClientCmd( "mp_weapondrop 0; mp_item_staytime 0; mp_respawn_immunitytime 2; mp_respawn_immunity_effects 0; mp_respawn_immunity_force_unset 1\n" );
+	gEngfuncs.pfnClientCmd( "mp_infinite_ammo 2; sv_infinite_ammo 1; mp_refill_bpammo_weapons 2\n" );
+	GunGame_ApplyLevel( 0, flTime, false );
+	gEngfuncs.pfnClientCmd( "sv_restart 1\n" );
+	Vortex_ChatShout( HTR( "GUN GAME (FFA)", "SILAH YARISI (FFA)" ),
+		HTR( "12 levels, no C4!", "12 seviye, C4 yok!" ) );
+}
+
+static void GunGame_Stop( void )
+{
+	if ( cl_gungame )
+		gEngfuncs.Cvar_Set( "cl_gungame", "0" );
+	g_bGunGameWasEnabled = false;
+	g_iGunGameLevel = 0;
+	g_bGunGameVictory = false;
+	g_szGunGameWinner[0] = '\0';
+	g_flGunGameVictoryRestartAt = -1.0f;
+	g_flGunGameBannerEnd = -1.0f;
+	memset( g_GunGamePlayerLvl, 0, sizeof( g_GunGamePlayerLvl ) );
+	gEngfuncs.pfnClientCmd( "mp_freeforall 0; mp_randomspawn 0; mp_forcerespawn 0; bot_deathmatch 0; mp_give_player_c4 1\n" );
+	gEngfuncs.pfnClientCmd( "mp_weapondrop 1; mp_item_staytime 300; mp_respawn_immunitytime 0; mp_respawn_immunity_effects 0; mp_refill_bpammo_weapons 0\n" );
+	gEngfuncs.pfnClientCmd( "mp_infinite_ammo 0; sv_infinite_ammo 0\n" );
+	Chaos_ResetPhysics();
+	gEngfuncs.pfnClientCmd( "sv_restart 1\n" );
+}
+
+static void GunGame_EnforceWeapon( float flTime )
+{
+	if ( flTime < g_flGunGameEnforceNext || g_bGunGameVictory )
+		return;
+	cl_entity_t *vm = gEngfuncs.GetViewModel();
+	if ( !vm || !vm->model || !vm->model->name || !vm->model->name[0] )
+		return;
+	const char *vn = vm->model->name;
+	if ( StrContainsCI( vn, "knife" ) || StrContainsCI( vn, "c4" ) )
+		return;
+	const GunGameStage &st = g_GunGameStages[bound( 0, g_iGunGameLevel, NUM_GUNGAME_STAGES - 1 )];
+	if ( st.isKnife )
+	{
+		gEngfuncs.pfnClientCmd( "weapon_knife\n" );
+		g_flGunGameEnforceNext = flTime + 0.45f;
+	}
+	else if ( !StrContainsCI( vn, st.modelSubstr ) )
+	{
+		char cmd[96];
+		_snprintf( cmd, sizeof( cmd ) - 1, "%s\n", st.giveCmd );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+		g_flGunGameEnforceNext = flTime + 0.45f;
+	}
+}
+
+static void __CmdFunc_GunGameStart( void )
+{
+	if ( cl_gungame )
+		gEngfuncs.Cvar_Set( "cl_gungame", "1" );
+	GunGame_Start( gHUD.m_flTime );
+}
+
+static void __CmdFunc_GunGameOff( void )
+{
+	GunGame_Stop();
+}
+
+// --- Weapon Roulette Mode (Random Weapon Every Round, Normal Physics) ---
+static void Roulette_RollNext( float flTime )
+{
+	if ( cl_chaos_mode && cl_chaos_mode->value != 0.0f )
+	{
+		gEngfuncs.Cvar_Set( "cl_chaos_mode", "0" );
+		g_bChaosWasEnabled = false;
+		g_iChaosRule = -1;
+	}
+	if ( cl_gungame && cl_gungame->value != 0.0f )
+	{
+		gEngfuncs.Cvar_Set( "cl_gungame", "0" );
+		g_bGunGameWasEnabled = false;
+	}
+
+	g_uChaosSeed = g_uChaosSeed * 1664525u + 1013904223u + (unsigned int)( flTime * 1000.0f );
+	int next = (int)( ( g_uChaosSeed >> 8 ) % (unsigned int)NUM_ROULETTE_WEAPONS );
+	if ( next == g_iRouletteWeapon && NUM_ROULETTE_WEAPONS > 1 )
+		next = ( next + 1 ) % NUM_ROULETTE_WEAPONS;
+
+	g_iRouletteWeapon = next;
+	g_flRouletteBannerEnd = flTime + 4.5f;
+	g_flRouletteEnforceNext = flTime + 0.50f;
+	g_flLastRouletteRollTime = flTime;
+
+	const RouletteWeapon &rw = g_RouletteWeapons[g_iRouletteWeapon];
+	gEngfuncs.pfnClientCmd( "sv_cheats 1; sys_timescale 1; mp_buytime 0; mp_free_armor 2\n" );
+	char cmd[224];
+	if ( rw.isSecondary )
+	{
+		gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"\n" );
+		_snprintf( cmd, sizeof( cmd ) - 1, "mp_ct_default_weapons_secondary \"%s\"; mp_t_default_weapons_secondary \"%s\"\n", rw.cvarWeapon, rw.cvarWeapon );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+	}
+	else
+	{
+		_snprintf( cmd, sizeof( cmd ) - 1, "mp_ct_default_weapons_primary \"%s\"; mp_t_default_weapons_primary \"%s\"\n", rw.cvarWeapon, rw.cvarWeapon );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+		gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+	}
+	_snprintf( cmd, sizeof( cmd ) - 1, "drop; give %s; %s\n", rw.giveCmd, rw.giveCmd );
+	cmd[sizeof( cmd ) - 1] = '\0';
+	gEngfuncs.pfnClientCmd( cmd );
+
+	Vortex_ChatShout( HTR( "WEAPON ROULETTE", "SILAH RULETI" ), rw.displayName, false );
+	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+		PlaySound( "rushvortex/gg_levelup.wav", 0.68f );
+}
+
+static void Roulette_Stop( void )
+{
+	if ( cl_weapon_roulette )
+		gEngfuncs.Cvar_Set( "cl_weapon_roulette", "0" );
+	g_bRouletteWasEnabled = false;
+	g_iRouletteWeapon = -1;
+	g_flRouletteBannerEnd = -1.0f;
+	Chaos_ResetPhysics();
+}
+
+static void Roulette_EnforceWeapon( float flTime )
+{
+	if ( g_iRouletteWeapon < 0 || g_iRouletteWeapon >= NUM_ROULETTE_WEAPONS )
+		return;
+	if ( flTime < g_flRouletteEnforceNext )
+		return;
+	cl_entity_t *vm = gEngfuncs.GetViewModel();
+	if ( !vm || !vm->model || !vm->model->name || !vm->model->name[0] )
+		return;
+	const char *vn = vm->model->name;
+	if ( StrContainsCI( vn, "knife" ) || StrContainsCI( vn, "c4" ) )
+		return;
+	const RouletteWeapon &rw = g_RouletteWeapons[g_iRouletteWeapon];
+	if ( !StrContainsCI( vn, rw.modelSubstr ) )
+	{
+		char cmd[96];
+		_snprintf( cmd, sizeof( cmd ) - 1, "%s\n", rw.giveCmd );
+		cmd[sizeof( cmd ) - 1] = '\0';
+		gEngfuncs.pfnClientCmd( cmd );
+		g_flRouletteEnforceNext = flTime + 0.45f;
+	}
+}
+
+static void __CmdFunc_RouletteRoll( void )
+{
+	if ( cl_weapon_roulette )
+		gEngfuncs.Cvar_Set( "cl_weapon_roulette", "1" );
+	g_bRouletteWasEnabled = true;
+	Roulette_RollNext( gHUD.m_flTime );
+}
+
+static void __CmdFunc_RouletteOff( void )
+{
+	Roulette_Stop();
 }
 
 // Live state fed from HUD widgets when cl_modern_hud == 1
@@ -623,6 +1024,8 @@ void TacticalHUD_Init( void )
 	cl_clutch_mode     = CVAR_CREATE( "cl_clutch_mode", "0", FCVAR_ARCHIVE );
 	cl_chaos_mode      = CVAR_CREATE( "cl_chaos_mode", "0", 0 );
 	cl_quick_mode      = CVAR_CREATE( "cl_quick_mode", "0", 0 );
+	cl_gungame         = CVAR_CREATE( "cl_gungame", "0", 0 );
+	cl_weapon_roulette = CVAR_CREATE( "cl_weapon_roulette", "0", 0 );
 	cl_lan_announce    = CVAR_CREATE( "cl_lan_announce", "1", FCVAR_ARCHIVE );
 	cl_lang            = CVAR_CREATE( "cl_lang", "0", FCVAR_ARCHIVE );
 	cl_mvp_sound       = CVAR_CREATE( "cl_mvp_sound", "1", FCVAR_ARCHIVE );
@@ -647,14 +1050,41 @@ void TacticalHUD_Init( void )
 	SyncInstantConsoleCvar();
 	gEngfuncs.pfnAddCommand( "chaos_roll", __CmdFunc_ChaosRoll );
 	gEngfuncs.pfnAddCommand( "chaos_off", __CmdFunc_ChaosOff );
+	gEngfuncs.pfnAddCommand( "gungame_start", __CmdFunc_GunGameStart );
+	gEngfuncs.pfnAddCommand( "gungame_off", __CmdFunc_GunGameOff );
+	gEngfuncs.pfnAddCommand( "roulette_roll", __CmdFunc_RouletteRoll );
+	gEngfuncs.pfnAddCommand( "roulette_off", __CmdFunc_RouletteOff );
+	gEngfuncs.Cvar_Set( "con_notifytime", "0" );
 }
 
 void TacticalHUD_VidInit( void )
 {
+	gEngfuncs.Cvar_Set( "con_notifytime", "0" );
 	g_flHitmarkerEnd = -1.0f;
 	g_flKillFlashEnd = -1.0f;
+	g_flKillStreakStart = -1.0f;
 	g_flKillStreakEnd = -1.0f;
 	g_iKillStreak = 0;
+	g_iRoundKillLogCount = 0;
+	g_iRoundArmorDmgTaken = 0;
+	g_flRoundEndRecapEnd = -1.0f;
+	g_iPrevRecapLogCount = 0;
+	g_flPrevRecapStart = -100.0f;
+	g_flPrevRecapEnd = -1.0f;
+	g_bGunGameWasEnabled = false;
+	g_iGunGameLevel = 0;
+	g_bGunGameVictory = false;
+	g_flGunGameVictoryRestartAt = -1.0f;
+	g_flGunGameBannerEnd = -1.0f;
+	g_bRouletteWasEnabled = false;
+	g_iRouletteWeapon = -1;
+	g_flRouletteBannerEnd = -1.0f;
+	g_flLastRouletteRollTime = -100.0f;
+	g_bRoundFirstBloodDone = false;
+	g_iClutchPeakEnemies = 0;
+	g_flMedalEnd = -1.0f;
+	g_flLastScopeTime = -100.0f;
+	g_flLastJumpTime = -100.0f;
 	g_bBombPlanted = false;
 	g_bHudHasTimer = false;
 	g_bInClutch = false;
@@ -757,13 +1187,19 @@ void TacticalHUD_OnLocalKill( bool headshot )
 	if ( headshot ) { g_iRoundHeadshots++; g_iTotalHeadshots++; }
 
 	g_iKillStreak++;
-	if ( g_iKillStreak >= 2 )
-		g_flKillStreakEnd = gHUD.m_flTime + 2.5f;
+	g_flKillStreakStart = gHUD.m_flTime;
+	g_flKillStreakEnd = gHUD.m_flTime + ( ( g_iKillStreak >= 2 || headshot ) ? 2.8f : 2.0f );
 
 	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
 	{
-		if ( g_iKillStreak == 5 )
-			PlaySound( "rushvortex/ace_chord.wav", 0.85f );
+		if ( g_iKillStreak >= 5 )
+			PlaySound( "rushvortex/ace_chord.wav", 0.88f );
+		else if ( g_iKillStreak == 4 )
+			PlaySound( "rushvortex/kill_quadra.wav", 0.85f );
+		else if ( g_iKillStreak == 3 )
+			PlaySound( "rushvortex/kill_triple.wav", 0.82f );
+		else if ( g_iKillStreak == 2 )
+			PlaySound( "rushvortex/kill_double.wav", 0.78f );
 		else if ( headshot )
 			PlaySound( "rushvortex/hs_dink.wav", 0.80f );
 		else
@@ -771,11 +1207,14 @@ void TacticalHUD_OnLocalKill( bool headshot )
 	}
 }
 
-void TacticalHUD_OnLocalDamage( int damageTaken )
+void TacticalHUD_OnLocalDamage( int damageTaken, int armorTaken )
 {
-	if ( damageTaken > 0 )
+	if ( damageTaken > 0 || armorTaken > 0 )
 	{
-		g_iRoundDmgTaken += damageTaken;
+		if ( damageTaken > 0 )
+			g_iRoundDmgTaken += damageTaken;
+		if ( armorTaken > 0 )
+			g_iRoundArmorDmgTaken += armorTaken;
 		g_iRoundHitsTaken++;
 	}
 }
@@ -786,11 +1225,126 @@ void TacticalHUD_OnLocalDeath( void )
 	g_flKillStreakEnd = -1.0f;
 }
 
-void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot, bool isKnife )
+void TacticalHUD_OnAnyKill( int killerIdx, const char *killerName, bool isKnife )
+{
+	(void)isKnife;
+	g_bRoundFirstBloodDone = true;
+
+	// Track other players' Gun Game progression so any winner's nickname is announced!
+	if ( cl_gungame && cl_gungame->value > 0.0f && !g_bGunGameVictory && killerIdx >= 1 && killerIdx <= MAX_PLAYERS )
+	{
+		g_GunGamePlayerLvl[killerIdx]++;
+		if ( g_GunGamePlayerLvl[killerIdx] >= NUM_GUNGAME_STAGES )
+		{
+			GunGame_DeclareWinner( killerName, gHUD.m_flTime );
+		}
+	}
+}
+
+void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot, bool isKnife, const char *weaponName )
 {
 	TacticalHUD_OnLocalKill( headshot );
 	bool canSay = ( cl_lan_announce && cl_lan_announce->value > 0.0f );
 	bool tr = HUD_IsTR();
+	float flTime = gHUD.m_flTime;
+
+	// Record kill banner metadata
+	strncpy( g_szKillBannerVictim, ( victimName && victimName[0] ) ? victimName : "Enemy", sizeof( g_szKillBannerVictim ) - 1 );
+	g_szKillBannerVictim[sizeof( g_szKillBannerVictim ) - 1] = '\0';
+	strncpy( g_szKillBannerWeapon, ( weaponName && weaponName[0] ) ? weaponName : ( isKnife ? "knife" : "" ), sizeof( g_szKillBannerWeapon ) - 1 );
+	g_szKillBannerWeapon[sizeof( g_szKillBannerWeapon ) - 1] = '\0';
+	g_bKillBannerHS = headshot;
+	g_bKillBannerKnife = isKnife;
+
+	if ( isKnife && g_iKillStreak == 1 && cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+		PlaySound( "rushvortex/kill_knife.wav", 0.84f );
+
+	// --- Trickshot Detector (NO-SCOPE / QUICK-SCOPE / JUMP SHOT) ---
+	bool isSniper = ( StrContainsCI( g_szKillBannerWeapon, "awp" ) || StrContainsCI( g_szKillBannerWeapon, "scout" ) );
+	bool isJumpShot = ( ( flTime - g_flLastJumpTime ) <= 0.65f );
+	bool isNoScope = ( isSniper && gHUD.m_iFOV >= 80 );
+	bool isQuickScope = ( isSniper && !isNoScope && ( flTime - g_flLastScopeTime ) <= 0.35f );
+
+	if ( isNoScope )
+	{
+		char sub[96];
+		_snprintf( sub, sizeof( sub ) - 1, "%s [%s]%s", g_szKillBannerVictim, g_szKillBannerWeapon, isJumpShot ? " + JUMP!" : "" );
+		sub[sizeof( sub ) - 1] = '\0';
+		TriggerMedalBanner( isJumpShot ? "FLYING NO-SCOPE!" : "NO-SCOPE KILL!", sub, 192, 132, 252, "rushvortex/trickshot.wav" );
+		if ( canSay )
+			Vortex_ChatShout( isJumpShot ? "FLYING NO-SCOPE!" : "NO-SCOPE KILL!", sub, true );
+	}
+	else if ( isQuickScope )
+	{
+		char sub[96];
+		_snprintf( sub, sizeof( sub ) - 1, "%s [%s]", g_szKillBannerVictim, g_szKillBannerWeapon );
+		sub[sizeof( sub ) - 1] = '\0';
+		TriggerMedalBanner( "QUICK-SCOPE!", sub, 56, 189, 248, "rushvortex/trickshot.wav" );
+		if ( canSay )
+			Vortex_ChatShout( "QUICK-SCOPE!", sub, true );
+	}
+	else if ( isJumpShot )
+	{
+		char sub[96];
+		_snprintf( sub, sizeof( sub ) - 1, "%s [%s]", g_szKillBannerVictim, g_szKillBannerWeapon[0] ? g_szKillBannerWeapon : "gun" );
+		sub[sizeof( sub ) - 1] = '\0';
+		TriggerMedalBanner( tr ? "HAVADA VURUS! (JUMP SHOT)" : "JUMP SHOT!", sub, 251, 146, 60, "rushvortex/trickshot.wav" );
+		if ( canSay )
+			Vortex_ChatShout( tr ? "HAVADA VURUS!" : "JUMP SHOT!", sub, true );
+	}
+
+	// --- First Blood Medal (True First Kill of the Round) ---
+	if ( !g_bRoundFirstBloodDone )
+	{
+		g_bRoundFirstBloodDone = true;
+		if ( !isNoScope && !isQuickScope && !isJumpShot )
+		{
+			char fbSub[96];
+			_snprintf( fbSub, sizeof( fbSub ) - 1, "%s -> %s", tr ? "Ilk Kan" : "Opening Kill", g_szKillBannerVictim );
+			fbSub[sizeof( fbSub ) - 1] = '\0';
+			TriggerMedalBanner( tr ? "ILK KAN! (FIRST BLOOD)" : "FIRST BLOOD!", fbSub, 239, 68, 68, "rushvortex/medal_unlock.wav" );
+		}
+		if ( canSay )
+		{
+			char fbDet[96];
+			_snprintf( fbDet, sizeof( fbDet ) - 1, "-> %s [%s]", g_szKillBannerVictim, g_szKillBannerWeapon[0] ? g_szKillBannerWeapon : "gun" );
+			fbDet[sizeof( fbDet ) - 1] = '\0';
+			Vortex_ChatShout( tr ? "ILK KAN! (FIRST BLOOD)" : "FIRST BLOOD!", fbDet, true );
+		}
+	}
+
+	// Record into Round Combat Recap kill log
+	if ( g_iRoundKillLogCount < MAX_ROUND_KILL_LOG )
+	{
+		RoundKillEntry &ke = g_RoundKillLog[g_iRoundKillLogCount++];
+		strncpy( ke.victim, g_szKillBannerVictim, sizeof( ke.victim ) - 1 );
+		ke.victim[sizeof( ke.victim ) - 1] = '\0';
+		strncpy( ke.weapon, g_szKillBannerWeapon, sizeof( ke.weapon ) - 1 );
+		ke.weapon[sizeof( ke.weapon ) - 1] = '\0';
+		ke.headshot = headshot;
+		ke.isKnife = isKnife;
+	}
+
+	// Gun Game Level Progression
+	if ( cl_gungame && cl_gungame->value > 0.0f && !g_bGunGameVictory )
+	{
+		if ( g_iGunGameLevel >= NUM_GUNGAME_STAGES - 1 )
+		{
+			const char *myName = "Player";
+			cl_entity_t *loc = gEngfuncs.GetLocalPlayer();
+			if ( loc && loc->index >= 1 && loc->index <= MAX_PLAYERS )
+			{
+				gEngfuncs.pfnGetPlayerInfo( loc->index, &g_PlayerInfoList[loc->index] );
+				if ( g_PlayerInfoList[loc->index].name && g_PlayerInfoList[loc->index].name[0] )
+					myName = g_PlayerInfoList[loc->index].name;
+			}
+			GunGame_DeclareWinner( myName, gHUD.m_flTime );
+		}
+		else
+		{
+			GunGame_ApplyLevel( g_iGunGameLevel + 1, gHUD.m_flTime, true );
+		}
+	}
 
 	if ( canSay && isKnife && victimName && victimName[0] )
 	{
@@ -798,12 +1352,12 @@ void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot, bool isKn
 		_snprintf( kMsg, sizeof( kMsg ) - 1, "%s %s",
 			victimName, tr ? "BICAKLANDI!" : "got KNIFED!" );
 		kMsg[sizeof( kMsg ) - 1] = '\0';
-		Vortex_ChatAnnounce( kMsg );
+		Vortex_ChatShout( tr ? "BICAK KILL!" : "KNIFE KILL!", kMsg, true );
 	}
 
 	if ( canSay && g_iKillStreak == 5 )
 	{
-		Vortex_ChatAnnounce( tr ? "ACE! (5K) DURDURULAMAZ!" : "ACE! (5K) UNSTOPPABLE!" );
+		Vortex_ChatShout( "ACE! (5K)", tr ? "DURDURULAMAZ!" : "UNSTOPPABLE!", true );
 	}
 
 	if ( victimName && victimName[0] )
@@ -874,6 +1428,38 @@ void TacticalHUD_OnLocalDeathEx( const char *killerName, const char *weaponName,
 
 void TacticalHUD_OnRoundReset( void )
 {
+	// Keep previous round's Combat Recap visible throughout freeze time (e.g. 3s)
+	// until the new round actually starts!
+	bool hasCombatData = ( g_iRoundKillLogCount > 0 || g_iRoundDmgTaken > 0 || g_iRoundArmorDmgTaken > 0 || g_bShowDeathSummary );
+	if ( hasCombatData )
+	{
+		g_iPrevRecapKills = g_iRoundKills;
+		g_iPrevRecapHS = g_iRoundHeadshots;
+		g_iPrevRecapDmg = g_iRoundDmgTaken;
+		g_iPrevRecapArmor = g_iRoundArmorDmgTaken;
+		g_iPrevRecapHits = g_iRoundHitsTaken;
+		g_bPrevRecapDead = g_bShowDeathSummary;
+		strncpy( g_szPrevRecapKiller, g_szLastKiller, sizeof( g_szPrevRecapKiller ) - 1 );
+		g_szPrevRecapKiller[sizeof( g_szPrevRecapKiller ) - 1] = '\0';
+		strncpy( g_szPrevRecapWeapon, g_szLastWeapon, sizeof( g_szPrevRecapWeapon ) - 1 );
+		g_szPrevRecapWeapon[sizeof( g_szPrevRecapWeapon ) - 1] = '\0';
+		g_bPrevRecapDeathHS = g_bLastDeathHS;
+		g_iPrevRecapLogCount = g_iRoundKillLogCount;
+		for ( int i = 0; i < g_iRoundKillLogCount && i < MAX_ROUND_KILL_LOG; i++ )
+			g_PrevRecapLog[i] = g_RoundKillLog[i];
+
+		float ft = gEngfuncs.pfnGetCvarFloat( "mp_freezetime" );
+		if ( ft < 2.5f ) ft = 3.2f;
+		if ( ft > 12.0f ) ft = 12.0f;
+		g_flPrevRecapStart = gHUD.m_flTime;
+		g_flPrevRecapEnd = gHUD.m_flTime + ft + 0.35f;
+	}
+	else if ( g_flPrevRecapEnd > 0.0f && ( gHUD.m_flTime - g_flPrevRecapStart ) >= 1.8f )
+	{
+		// Second OnRoundReset fires when freeze time ends -> hide recap as action begins
+		g_flPrevRecapEnd = -1.0f;
+	}
+
 	g_iKillStreak = 0;
 	g_flKillStreakEnd = -1.0f;
 	g_flHitmarkerEnd = -1.0f;
@@ -882,12 +1468,24 @@ void TacticalHUD_OnRoundReset( void )
 	g_iRoundKills = 0;
 	g_iRoundHeadshots = 0;
 	g_iRoundDmgTaken = 0;
+	g_iRoundArmorDmgTaken = 0;
 	g_iRoundHitsTaken = 0;
+	g_iRoundKillLogCount = 0;
 	g_bShowDeathSummary = false;
+	g_flRoundEndRecapEnd = -1.0f;
 	g_bInClutch = false;
 	g_iClutchEnemies = 0;
+	g_iClutchPeakEnemies = 0;
 	g_flClutchStart = -1.0f;
+	g_bRoundFirstBloodDone = false;
 	memset( g_DmgArcs, 0, sizeof( g_DmgArcs ) );
+
+	if ( cl_weapon_roulette && cl_weapon_roulette->value > 0.0f )
+	{
+		g_bRouletteWasEnabled = true;
+		if ( g_flLastRouletteRollTime < 0.0f || ( gHUD.m_flTime - g_flLastRouletteRollTime ) > 12.0f || gHUD.m_flTime < g_flLastRouletteRollTime )
+			Roulette_RollNext( gHUD.m_flTime );
+	}
 
 	if ( cl_chaos_mode && cl_chaos_mode->value > 0.0f )
 	{
@@ -960,6 +1558,48 @@ void TacticalHUD_DrawOverlays( float flTime )
 	SyncInstantConsoleCvar();
 	SyncCustomSkyCvar();
 
+	// Track scope-in timestamp & jump timestamp for Trickshot Detector
+	if ( gHUD.m_iFOV < 65 && g_iPrevFOV >= 65 )
+		g_flLastScopeTime = flTime;
+	g_iPrevFOV = gHUD.m_iFOV;
+	if ( ( in_jump.state & 1 ) != 0 )
+		g_flLastJumpTime = flTime;
+
+	// Live toggle detection for Weapon Roulette Mode
+	bool rouletteNow = ( cl_weapon_roulette && cl_weapon_roulette->value > 0.0f );
+	if ( rouletteNow && !g_bRouletteWasEnabled )
+	{
+		g_bRouletteWasEnabled = true;
+		Roulette_RollNext( flTime );
+	}
+	else if ( !rouletteNow && g_bRouletteWasEnabled )
+	{
+		Roulette_Stop();
+	}
+	if ( rouletteNow && g_iRouletteWeapon >= 0 && !g_iUser1 && gHUD.m_Health.m_iHealth > 0 )
+	{
+		Roulette_EnforceWeapon( flTime );
+	}
+
+	// Live toggle detection for Gun Game Mode
+	bool ggNow = ( cl_gungame && cl_gungame->value > 0.0f );
+	if ( ggNow && !g_bGunGameWasEnabled )
+	{
+		GunGame_Start( flTime );
+	}
+	else if ( !ggNow && g_bGunGameWasEnabled )
+	{
+		GunGame_Stop();
+	}
+	if ( ggNow && g_bGunGameVictory && g_flGunGameVictoryRestartAt > 0.0f && flTime >= g_flGunGameVictoryRestartAt )
+	{
+		GunGame_Start( flTime );
+	}
+	if ( ggNow && !g_bGunGameVictory && !g_iUser1 && gHUD.m_Health.m_iHealth > 0 )
+	{
+		GunGame_EnforceWeapon( flTime );
+	}
+
 	// Live toggle detection for Chaos Round Mode
 	bool chaosNow = ( cl_chaos_mode && cl_chaos_mode->value > 0.0f );
 	if ( chaosNow && !g_bChaosWasEnabled )
@@ -1017,21 +1657,49 @@ void TacticalHUD_DrawOverlays( float flTime )
 		int tScore = 0, ctScore = 0;
 		GetTeamScores( tScore, ctScore );
 
-		// Detect round win for MVP stinger sound
+		// Detect round win for MVP stinger sound & Round-End Combat Recap
 		if ( g_iPrevTScore >= 0 && g_iPrevCTScore >= 0 )
 		{
 			bool tWon  = ( tScore > g_iPrevTScore );
 			bool ctWon = ( ctScore > g_iPrevCTScore );
 			if ( tWon || ctWon )
 			{
+				if ( g_iRoundKillLogCount > 0 || g_iRoundDmgTaken > 0 )
+					g_flRoundEndRecapEnd = flTime + 5.5f;
+
 				cl_entity_t *loc = gEngfuncs.GetLocalPlayer();
 				int myTeam = ( loc && loc->index >= 1 && loc->index <= MAX_PLAYERS ) ? g_PlayerExtraInfo[loc->index].teamnumber : 0;
 				bool ourWin = ( tWon && myTeam == 1 ) || ( ctWon && myTeam == 2 );
-				if ( ourWin && cl_mvp_sound && cl_mvp_sound->value > 0.0f && !( cl_clutch_mode && cl_clutch_mode->value > 0.0f ) )
+				if ( ourWin )
 				{
-					int kit = (int)cl_mvp_sound->value;
-					PlaySound( ( kit == 2 ) ? "rushvortex/mvp_tactical.wav" : "rushvortex/mvp_cyber.wav", 0.72f );
-					g_flMvpBannerEnd = flTime + 2.8f;
+					// Award CLUTCH KING or FLAWLESS medals on round win!
+					bool tr = HUD_IsTR();
+					bool canSay = ( cl_lan_announce && cl_lan_announce->value > 0.0f );
+					if ( g_bInClutch && gHUD.m_Health.m_iHealth > 0 && g_iClutchPeakEnemies >= 1 )
+					{
+						char cSub[80];
+						_snprintf( cSub, sizeof( cSub ) - 1, "1v%d %s", g_iClutchPeakEnemies, tr ? "CLUTCH KAZANILDI!" : "CLUTCH VICTORY!" );
+						cSub[sizeof( cSub ) - 1] = '\0';
+						TriggerMedalBanner( "CLUTCH KING!", cSub, 250, 204, 21, "rushvortex/medal_unlock.wav" );
+						if ( canSay )
+							Vortex_ChatShout( "CLUTCH KING!", cSub, true );
+					}
+					else if ( gHUD.m_Health.m_iHealth > 0 && g_iRoundDmgTaken == 0 && g_iRoundKills >= 2 )
+					{
+						char fSub[80];
+						_snprintf( fSub, sizeof( fSub ) - 1, "%d Kill  |  0 %s", g_iRoundKills, tr ? "Hasar Alindi!" : "Damage Taken!" );
+						fSub[sizeof( fSub ) - 1] = '\0';
+						TriggerMedalBanner( tr ? "KUSURSUZ! (FLAWLESS)" : "FLAWLESS!", fSub, 52, 211, 153, "rushvortex/medal_unlock.wav" );
+						if ( canSay )
+							Vortex_ChatShout( "FLAWLESS!", fSub, true );
+					}
+
+					if ( cl_mvp_sound && cl_mvp_sound->value > 0.0f && !( cl_clutch_mode && cl_clutch_mode->value > 0.0f ) )
+					{
+						int kit = (int)cl_mvp_sound->value;
+						PlaySound( ( kit == 2 ) ? "rushvortex/mvp_tactical.wav" : "rushvortex/mvp_cyber.wav", 0.72f );
+						g_flMvpBannerEnd = flTime + 2.8f;
+					}
 				}
 			}
 		}
@@ -1367,6 +2035,173 @@ void TacticalHUD_DrawOverlays( float flTime )
 		DrawUtils::SetConsoleTextColor( 0.85f, 0.94f, 1.0f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, kdBuf );
 		topLeftY += 24;
+	}
+
+	// --- Active Weapon Roulette Pill & Banner ---
+	if ( rouletteNow && g_iRouletteWeapon >= 0 && g_iRouletteWeapon < NUM_ROULETTE_WEAPONS )
+	{
+		const RouletteWeapon &rw = g_RouletteWeapons[g_iRouletteWeapon];
+		char rPill[96];
+		_snprintf( rPill, sizeof( rPill ) - 1, "%s: %s", HTR( "ROULETTE", "RULET" ), rw.displayName );
+		rPill[sizeof( rPill ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( rPill );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = topLeftY;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 14, 14, 24, 205 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, rw.r, rw.g, rw.b, 215 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, rw.r, rw.g, rw.b, 255 );
+		DrawUtils::SetConsoleTextColor( rw.r / 255.0f, rw.g / 255.0f, rw.b / 255.0f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, rPill );
+		topLeftY += 24;
+
+		if ( flTime < g_flRouletteBannerEnd )
+		{
+			char rTitle[80], rSub[80];
+			_snprintf( rTitle, sizeof( rTitle ) - 1, "%s  |  %s", HTR( "WEAPON ROULETTE", "SILAH RULETI" ), rw.displayName );
+			_snprintf( rSub, sizeof( rSub ) - 1, "%s", HTR( "Random weapon locked for this round! (Buying Disabled)", "Bu raund sansina bu silah cikti! (Satin alma kapali)" ) );
+			rTitle[sizeof( rTitle ) - 1] = '\0';
+			rSub[sizeof( rSub ) - 1] = '\0';
+
+			int tw1 = DrawUtils::ConsoleStringLen( rTitle );
+			int tw2 = DrawUtils::ConsoleStringLen( rSub );
+			int bw = ( ( tw1 > tw2 ) ? tw1 : tw2 ) + 48;
+			int bh = 46;
+			int bbx = ( ScreenWidth - bw ) / 2;
+			int bby = 104;
+			float rem = g_flRouletteBannerEnd - flTime;
+			float fade = ( rem < 0.6f ) ? bound( 0.0f, rem / 0.6f, 1.0f ) : 1.0f;
+
+			DrawAlphaRect( (float)bbx, (float)bby, (float)bw, (float)bh, 12, 14, 24, (int)( 218.0f * fade ) );
+			DrawBorderRect( (float)bbx, (float)bby, (float)bw, (float)bh, rw.r, rw.g, rw.b, (int)( 240.0f * fade ) );
+			DrawAlphaRect( (float)bbx, (float)bby, (float)bw, 2.0f, rw.r, rw.g, rw.b, (int)( 255.0f * fade ) );
+			DrawAlphaRect( (float)bbx, (float)( bby + bh - 2 ), (float)bw, 2.0f, rw.r, rw.g, rw.b, (int)( 255.0f * fade ) );
+
+			DrawUtils::SetConsoleTextColor( rw.r / 255.0f, rw.g / 255.0f, rw.b / 255.0f );
+			DrawUtils::DrawConsoleString( bbx + ( bw - tw1 ) / 2, bby + 8, rTitle );
+			DrawUtils::SetConsoleTextColor( 0.90f, 0.93f, 0.98f );
+			DrawUtils::DrawConsoleString( bbx + ( bw - tw2 ) / 2, bby + 26, rSub );
+		}
+	}
+
+	// --- Trickshot & Medal Unlocked Neon Banner ---
+	if ( flTime < g_flMedalEnd && g_szMedalTitle[0] )
+	{
+		float age = flTime - g_flMedalStart;
+		float rem = g_flMedalEnd - flTime;
+		float enterT = bound( 0.0f, age / 0.16f, 1.0f );
+		float easeOut = 1.0f - ( 1.0f - enterT ) * ( 1.0f - enterT );
+		float fade = ( rem < 0.55f ) ? bound( 0.0f, rem / 0.55f, 1.0f ) : 1.0f;
+
+		int tw1 = DrawUtils::ConsoleStringLen( g_szMedalTitle );
+		int tw2 = DrawUtils::ConsoleStringLen( g_szMedalSub );
+		int bw = ( ( tw1 > tw2 ) ? tw1 : tw2 ) + 56;
+		if ( bw < 220 ) bw = 220;
+		int bh = 48;
+		int bx = ( ScreenWidth - bw ) / 2;
+		int by = 160 - (int)( ( 1.0f - easeOut ) * 16.0f );
+
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 12, 14, 22, (int)( 224.0f * fade ) );
+		DrawBorderRect( (float)bx, (float)by, (float)bw, (float)bh, g_iMedalR, g_iMedalG, g_iMedalB, (int)( 245.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.5f, g_iMedalR, g_iMedalG, g_iMedalB, (int)( 255.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)by, 4.0f, (float)bh, g_iMedalR, g_iMedalG, g_iMedalB, (int)( 255.0f * fade ) );
+		DrawAlphaRect( (float)( bx + bw - 4 ), (float)by, 4.0f, (float)bh, g_iMedalR, g_iMedalG, g_iMedalB, (int)( 255.0f * fade ) );
+
+		DrawUtils::SetConsoleTextColor( g_iMedalR / 255.0f, g_iMedalG / 255.0f, g_iMedalB / 255.0f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw1 ) / 2, by + 8, g_szMedalTitle );
+		DrawUtils::SetConsoleTextColor( 0.92f, 0.95f, 0.99f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw2 ) / 2, by + 27, g_szMedalSub );
+	}
+
+	// --- Active Gun Game Level & Progress Pill (Top-Left) ---
+	if ( ggNow )
+	{
+		int lvl = bound( 0, g_iGunGameLevel, NUM_GUNGAME_STAGES - 1 );
+		const GunGameStage &st = g_GunGameStages[lvl];
+		char ggPill[112];
+		if ( g_bGunGameVictory )
+		{
+			_snprintf( ggPill, sizeof( ggPill ) - 1, "%s", HTR( "GUN GAME: VICTORY!", "SILAH YARISI: ZAFER!" ) );
+		}
+		else if ( lvl + 1 < NUM_GUNGAME_STAGES )
+		{
+			_snprintf( ggPill, sizeof( ggPill ) - 1, "%s %d/%d  |  %s  ->  %s",
+				HTR( "GUN GAME", "SILAH YARISI" ), lvl + 1, NUM_GUNGAME_STAGES,
+				st.displayName, g_GunGameStages[lvl + 1].displayName );
+		}
+		else
+		{
+			_snprintf( ggPill, sizeof( ggPill ) - 1, "%s %d/%d  |  %s (FINAL!)",
+				HTR( "GUN GAME", "SILAH YARISI" ), NUM_GUNGAME_STAGES, NUM_GUNGAME_STAGES, st.displayName );
+		}
+		ggPill[sizeof( ggPill ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( ggPill );
+		int boxW = tw + 20;
+		int boxH = 24;
+		int bx = 12;
+		int by = topLeftY;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 16, 18, 28, 212 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 220 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
+		float ggFrac = g_bGunGameVictory ? 1.0f : ( (float)( lvl + 1 ) / (float)NUM_GUNGAME_STAGES );
+		DrawAlphaRect( (float)( bx + 4 ), (float)( by + boxH - 4 ), (float)( ( boxW - 8 ) * ggFrac ), 2.5f, 74, 222, 128, 245 );
+		DrawUtils::SetConsoleTextColor( 1.0f, 0.84f, 0.35f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, ggPill );
+		topLeftY += 28;
+	}
+
+	// --- Gun Game Level Up / Victory Center Banner ---
+	if ( ggNow && flTime < g_flGunGameBannerEnd )
+	{
+		int lvl = bound( 0, g_iGunGameLevel, NUM_GUNGAME_STAGES - 1 );
+		const GunGameStage &st = g_GunGameStages[lvl];
+		char gTitle[96], gSub[96];
+		int gr = 245, gg = 166, gb = 35;
+		if ( g_bGunGameVictory )
+		{
+			gr = 250; gg = 204; gb = 21;
+			_snprintf( gTitle, sizeof( gTitle ) - 1, "*** %s: %s ***",
+				HTR( "GUN GAME WINNER", "SILAH YARISI KAZANANI" ),
+				g_szGunGameWinner[0] ? g_szGunGameWinner : "Player" );
+			_snprintf( gSub, sizeof( gSub ) - 1, "%s",
+				HTR( "Finished all 12 levels (GOLDEN KNIFE)! New match in 6s...", "12 seviyenin tamamini bitirdi (ALTIN BICAK)! Yeni mac 6sn sonra..." ) );
+		}
+		else
+		{
+			gr = 56; gg = 189; gb = 248;
+			_snprintf( gTitle, sizeof( gTitle ) - 1, "%s  [%d/%d]  |  %s",
+				HTR( "GUN GAME LEVEL", "SILAH SEVIYESI" ), lvl + 1, NUM_GUNGAME_STAGES, st.displayName );
+			if ( lvl + 1 < NUM_GUNGAME_STAGES )
+				_snprintf( gSub, sizeof( gSub ) - 1, "%s: %s", HTR( "Next Weapon", "Sonraki Silah" ), g_GunGameStages[lvl + 1].displayName );
+			else
+				_snprintf( gSub, sizeof( gSub ) - 1, "%s", HTR( "FINAL LEVEL! Get a Knife Kill to WIN!", "SON SEVIYE! Kazanmak icin Bicakla Oldur!" ) );
+		}
+		gTitle[sizeof( gTitle ) - 1] = '\0';
+		gSub[sizeof( gSub ) - 1] = '\0';
+
+		int tw1 = DrawUtils::ConsoleStringLen( gTitle );
+		int tw2 = DrawUtils::ConsoleStringLen( gSub );
+		int bw = ( ( tw1 > tw2 ) ? tw1 : tw2 ) + 48;
+		int bh = 46;
+		int bx = ( ScreenWidth - bw ) / 2;
+		int by = 104;
+		float rem = g_flGunGameBannerEnd - flTime;
+		float fade = ( rem < 0.6f ) ? bound( 0.0f, rem / 0.6f, 1.0f ) : 1.0f;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 11, 16, 26, (int)( 220.0f * fade ) );
+		DrawBorderRect( (float)bx, (float)by, (float)bw, (float)bh, gr, gg, gb, (int)( 240.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, gr, gg, gb, (int)( 255.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)( by + bh - 2 ), (float)bw, 2.0f, gr, gg, gb, (int)( 255.0f * fade ) );
+
+		DrawUtils::SetConsoleTextColor( gr / 255.0f, gg / 255.0f, gb / 255.0f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw1 ) / 2, by + 8, gTitle );
+		DrawUtils::SetConsoleTextColor( 0.90f, 0.94f, 0.98f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw2 ) / 2, by + 26, gSub );
 	}
 
 	// --- Active Quick Mode Pill (AWP Arena / Knife + Bhop) ---
@@ -1850,6 +2685,8 @@ void TacticalHUD_DrawOverlays( float flTime )
 						PlaySound( "rushvortex/kill_tick.wav", 0.40f );
 				}
 				g_iClutchEnemies = aliveEnemies;
+				if ( aliveEnemies > g_iClutchPeakEnemies )
+					g_iClutchPeakEnemies = aliveEnemies;
 
 				float age = flTime - g_flClutchStart;
 				float pulse = ( age < 2.0f ) ? ( 0.65f + 0.35f * sinf( age * 8.0f ) ) : 1.0f;
@@ -1888,56 +2725,175 @@ void TacticalHUD_DrawOverlays( float flTime )
 		g_iClutchEnemies = 0;
 	}
 
-	// --- Kill Streak Banner ---
-	if ( cl_killstreak_hud && cl_killstreak_hud->value && g_iKillStreak >= 2 && flTime < g_flKillStreakEnd )
+	// --- Animated Valorant / CS2-Style Kill Banner (Bottom-Center, above Speedometer) ---
+	if ( cl_killstreak_hud && cl_killstreak_hud->value && g_iKillStreak >= 1 && flTime < g_flKillStreakEnd )
 	{
-		float frac = bound( 0.0f, ( g_flKillStreakEnd - flTime ) / 0.8f, 1.0f );
-		int a = (int)( frac * 235.0f );
-		const char *label = "DOUBLE KILL";
-		if ( g_iKillStreak == 3 )      label = "TRIPLE KILL";
-		else if ( g_iKillStreak == 4 ) label = "QUADRA KILL";
-		else if ( g_iKillStreak == 5 ) label = "ACE!  (5K)";
-		else if ( g_iKillStreak > 5 )  label = "UNSTOPPABLE!";
+		float age = flTime - g_flKillStreakStart;
+		float rem = g_flKillStreakEnd - flTime;
+		float enterT = bound( 0.0f, age / 0.16f, 1.0f );
+		float easeOut = 1.0f - ( 1.0f - enterT ) * ( 1.0f - enterT );
+		float fade = ( rem < 0.45f ) ? bound( 0.0f, rem / 0.45f, 1.0f ) : 1.0f;
 
-		int tw = DrawUtils::ConsoleStringLen( label );
-		int bw = tw + 44;
-		int bh = 28;
+		const char *label = HTR( "ELIMINATION", "KILL" );
+		int ar = 56, ag = 189, ab = 248; // Cyan (1K)
+		if ( g_iKillStreak == 1 )
+		{
+			if ( g_bKillBannerKnife )     { label = HTR( "KNIFE KILL!", "BICAK KILL!" ); ar = 192; ag = 132; ab = 252; }
+			else if ( g_bKillBannerHS )   { label = "HEADSHOT!";                         ar = 255; ag = 72;  ab = 82;  }
+		}
+		else if ( g_iKillStreak == 2 )    { label = "DOUBLE KILL";   ar = 245; ag = 186; ab = 45;  }
+		else if ( g_iKillStreak == 3 )    { label = "TRIPLE KILL";   ar = 251; ag = 146; ab = 60;  }
+		else if ( g_iKillStreak == 4 )    { label = "QUADRA KILL";   ar = 232; ag = 78;  ab = 182; }
+		else if ( g_iKillStreak == 5 )    { label = "ACE!  (5K)";    ar = 250; ag = 204; ab = 21;  }
+		else                              { label = "UNSTOPPABLE!";  ar = 250; ag = 204; ab = 21;  }
+
+		char subBuf[80];
+		if ( g_szKillBannerWeapon[0] )
+			_snprintf( subBuf, sizeof( subBuf ) - 1, "%s  [%s]%s", g_szKillBannerVictim, g_szKillBannerWeapon, g_bKillBannerHS ? "  HS" : "" );
+		else
+			_snprintf( subBuf, sizeof( subBuf ) - 1, "%s%s", g_szKillBannerVictim, g_bKillBannerHS ? "  [HS]" : "" );
+		subBuf[sizeof( subBuf ) - 1] = '\0';
+
+		int tw1 = DrawUtils::ConsoleStringLen( label );
+		int tw2 = DrawUtils::ConsoleStringLen( subBuf );
+		int bw = ( ( tw1 > tw2 ) ? tw1 : tw2 ) + 56;
+		if ( bw < 196 ) bw = 196;
+		int bh = 54;
 		int bx = ( ScreenWidth - bw ) / 2;
-		int by = showMvpBanner ? 96 : ( g_bInClutch ? 72 : 64 );
+		int slideOff = (int)( ( 1.0f - easeOut ) * 18.0f );
+		int by = ( ScreenHeight - 134 ) + slideOff;
 
-		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 11, 14, 20, (int)( a * 0.92f ) );
-		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, 245, 166, 35, a );
-		DrawAlphaRect( (float)bx, (float)( by + bh - 2 ), (float)bw, 2.0f, 245, 166, 35, a );
+		int bgA = (int)( 215.0f * fade );
+		int brA = (int)( 245.0f * fade );
 
-		DrawUtils::SetConsoleTextColor( 1.0f, 0.78f, 0.25f );
-		DrawUtils::DrawConsoleString( bx + ( bw - tw ) / 2, by + 7, label );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 11, 14, 22, bgA );
+		DrawBorderRect( (float)bx, (float)by, (float)bw, (float)bh, ar, ag, ab, (int)( 195.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, ar, ag, ab, brA );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)bh, ar, ag, ab, brA );
+		DrawAlphaRect( (float)( bx + bw - 3 ), (float)by, 3.0f, (float)bh, ar, ag, ab, brA );
+
+		DrawUtils::SetConsoleTextColor( ar / 255.0f, ag / 255.0f, ab / 255.0f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw1 ) / 2, by + 6, label );
+
+		DrawUtils::SetConsoleTextColor( 0.86f, 0.90f, 0.96f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw2 ) / 2, by + 23, subBuf );
+
+		// 5-pip killstreak progress bar at bottom of banner
+		int pipW = 24, pipH = 4, pipGap = 6;
+		int totalPipW = 5 * pipW + 4 * pipGap;
+		int px0 = bx + ( bw - totalPipW ) / 2;
+		int py0 = by + bh - 10;
+		int filledPips = ( g_iKillStreak > 5 ) ? 5 : g_iKillStreak;
+		for ( int p = 0; p < 5; p++ )
+		{
+			int px = px0 + p * ( pipW + pipGap );
+			if ( p < filledPips )
+				DrawAlphaRect( (float)px, (float)py0, (float)pipW, (float)pipH, ar, ag, ab, brA );
+			else
+				DrawAlphaRect( (float)px, (float)py0, (float)pipW, (float)pipH, 42, 52, 68, (int)( 165.0f * fade ) );
+		}
 	}
 
-	// --- Death / Round Combat Summary Card ---
-	if ( cl_damage_log && cl_damage_log->value != 0.0f && g_bShowDeathSummary && gHUD.m_Health.m_iHealth <= 0 )
+	// --- CS2 / Valorant-Style Combat & Damage Recap Card (on Death, Round End & through Freeze Time) ---
+	bool isDeadNow = ( g_bShowDeathSummary && gHUD.m_Health.m_iHealth <= 0 );
+	bool showEndRecap = ( !isDeadNow && flTime < g_flRoundEndRecapEnd && ( g_iRoundKillLogCount > 0 || g_iRoundDmgTaken > 0 ) );
+	bool showFreezeRecap = ( !isDeadNow && !showEndRecap && flTime < g_flPrevRecapEnd );
+	if ( showFreezeRecap && ( flTime - g_flPrevRecapStart ) > 1.2f && g_flPlayerSpeed > 45.0f )
 	{
-		float cx = 18.0f;
-		float cy = (float)( ScreenHeight - 148 );
-		float cw = 290.0f;
-		float ch = 72.0f;
+		// Player started running -> freeze time is over
+		g_flPrevRecapEnd = -1.0f;
+		showFreezeRecap = false;
+	}
 
-		DrawAlphaRect( cx, cy, cw, ch, 11, 14, 20, 222 );
-		DrawBorderRect( cx, cy, cw, ch, 255, 68, 82, 205 );
-		DrawAlphaRect( cx, cy, cw, 2.0f, 255, 68, 82, 255 );
+	if ( cl_damage_log && cl_damage_log->value != 0.0f && ( isDeadNow || showEndRecap || showFreezeRecap ) )
+	{
+		bool usePrev = showFreezeRecap;
+		int rKills   = usePrev ? g_iPrevRecapKills : g_iRoundKills;
+		int rHS      = usePrev ? g_iPrevRecapHS    : g_iRoundHeadshots;
+		int rDmg     = usePrev ? g_iPrevRecapDmg   : g_iRoundDmgTaken;
+		int rArmor   = usePrev ? g_iPrevRecapArmor : g_iRoundArmorDmgTaken;
+		int rHits    = usePrev ? g_iPrevRecapHits  : g_iRoundHitsTaken;
+		bool rDead   = usePrev ? g_bPrevRecapDead  : isDeadNow;
+		const char *rKiller = usePrev ? g_szPrevRecapKiller : g_szLastKiller;
+		const char *rWeap   = usePrev ? g_szPrevRecapWeapon : g_szLastWeapon;
+		bool rDeathHS = usePrev ? g_bPrevRecapDeathHS : g_bLastDeathHS;
+		const RoundKillEntry *rLog = usePrev ? g_PrevRecapLog : g_RoundKillLog;
+		int rLogCount = usePrev ? g_iPrevRecapLogCount : g_iRoundKillLogCount;
 
-		char l1[96], l2[64], l3[64];
-		_snprintf( l1, sizeof( l1 ) - 1, "%s: %s (%s%s)", HTR( "ELIMINATED", "ELENDIN" ), g_szLastKiller, g_szLastWeapon, g_bLastDeathHS ? " HS" : "" );
-		l1[sizeof( l1 ) - 1] = '\0';
-		_snprintf( l2, sizeof( l2 ) - 1, "%s: %d  (%d HS)", HTR( "ROUND KILLS", "RAUND KILL" ), g_iRoundKills, g_iRoundHeadshots );
-		l2[sizeof( l2 ) - 1] = '\0';
-		_snprintf( l3, sizeof( l3 ) - 1, "%s: %d HP  (%d %s)", HTR( "DAMAGE TAKEN", "ALINAN HASAR" ), g_iRoundDmgTaken, g_iRoundHitsTaken, HTR( "HITS", "ISABET" ) );
-		l3[sizeof( l3 ) - 1] = '\0';
+		int shownKills = ( rLogCount > 5 ) ? 5 : rLogCount;
+		int rows = 1 + ( rDead ? 2 : ( rDmg > 0 ? 1 : 0 ) ) + ( shownKills > 0 ? ( 1 + shownKills ) : 1 );
+		float cw = 314.0f;
+		float ch = 30.0f + rows * 18.0f + 8.0f;
+		float cx = (float)( ScreenWidth - 18 ) - cw;
+		float cy = (float)( ScreenHeight - 114 ) - ch;
 
-		DrawUtils::SetConsoleTextColor( 1.0f, 0.36f, 0.42f );
-		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 10 ), l1 );
-		DrawUtils::SetConsoleTextColor( 0.96f, 0.72f, 0.25f );
-		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 30 ), l2 );
-		DrawUtils::SetConsoleTextColor( 0.85f, 0.90f, 0.96f );
-		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 49 ), l3 );
+		int ar = rDead ? 239 : 34;
+		int ag = rDead ? 68  : 197;
+		int ab = rDead ? 68  : 94;
+
+		DrawAlphaRect( cx, cy, cw, ch, 10, 14, 21, 224 );
+		DrawBorderRect( cx, cy, cw, ch, ar, ag, ab, 200 );
+		DrawAlphaRect( cx, cy, cw, 2.0f, ar, ag, ab, 255 );
+		DrawAlphaRect( cx + 1.0f, cy + 24.0f, cw - 2.0f, 1.0f, 48, 60, 78, 185 );
+
+		int hsPct = ( rKills > 0 ) ? ( ( rHS * 100 ) / rKills ) : 0;
+		char hdr[80];
+		_snprintf( hdr, sizeof( hdr ) - 1, "%s  |  %dK (%d%% HS)",
+			HTR( "COMBAT RECAP", "CATISMA OZETI" ), rKills, hsPct );
+		hdr[sizeof( hdr ) - 1] = '\0';
+		DrawUtils::SetConsoleTextColor( ar / 255.0f, ag / 255.0f, ab / 255.0f );
+		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 6 ), hdr );
+
+		int ry = (int)( cy + 30 );
+		if ( rDead )
+		{
+			char lKiller[96], lTaken[96];
+			_snprintf( lKiller, sizeof( lKiller ) - 1, "%s: %s [%s]%s",
+				HTR( "KILLED BY", "OLDUREN" ), rKiller, rWeap, rDeathHS ? " HS" : "" );
+			lKiller[sizeof( lKiller ) - 1] = '\0';
+			_snprintf( lTaken, sizeof( lTaken ) - 1, "%s: %d HP + %d AP (%d %s)",
+				HTR( "TAKEN", "ALINAN" ), rDmg, rArmor, rHits, HTR( "hits", "isabet" ) );
+			lTaken[sizeof( lTaken ) - 1] = '\0';
+
+			DrawUtils::SetConsoleTextColor( 1.0f, 0.40f, 0.45f );
+			DrawUtils::DrawConsoleString( (int)( cx + 10 ), ry, lKiller ); ry += 18;
+			DrawUtils::SetConsoleTextColor( 0.85f, 0.89f, 0.95f );
+			DrawUtils::DrawConsoleString( (int)( cx + 10 ), ry, lTaken ); ry += 20;
+		}
+		else if ( rDmg > 0 )
+		{
+			char lTaken[96];
+			_snprintf( lTaken, sizeof( lTaken ) - 1, "%s: %d HP + %d AP (%d %s)",
+				HTR( "TAKEN", "ALINAN" ), rDmg, rArmor, rHits, HTR( "hits", "isabet" ) );
+			lTaken[sizeof( lTaken ) - 1] = '\0';
+			DrawUtils::SetConsoleTextColor( 0.85f, 0.89f, 0.95f );
+			DrawUtils::DrawConsoleString( (int)( cx + 10 ), ry, lTaken ); ry += 20;
+		}
+
+		if ( shownKills > 0 )
+		{
+			DrawUtils::SetConsoleTextColor( 0.96f, 0.72f, 0.25f );
+			DrawUtils::DrawConsoleString( (int)( cx + 10 ), ry, HTR( "ELIMINATIONS THIS ROUND:", "BU RAUND VURDUKLARIN:" ) );
+			ry += 18;
+			for ( int k = 0; k < shownKills; k++ )
+			{
+				const RoundKillEntry &ke = rLog[k];
+				char kLine[96];
+				_snprintf( kLine, sizeof( kLine ) - 1, "  + %s  [%s]%s",
+					ke.victim, ke.weapon[0] ? ke.weapon : "gun", ke.headshot ? "  HS" : ( ke.isKnife ? "  KNIFE" : "" ) );
+				kLine[sizeof( kLine ) - 1] = '\0';
+				if ( ke.headshot )
+					DrawUtils::SetConsoleTextColor( 1.0f, 0.65f, 0.30f );
+				else
+					DrawUtils::SetConsoleTextColor( 0.45f, 0.92f, 0.62f );
+				DrawUtils::DrawConsoleString( (int)( cx + 10 ), ry, kLine );
+				ry += 18;
+			}
+		}
+		else
+		{
+			DrawUtils::SetConsoleTextColor( 0.58f, 0.65f, 0.75f );
+			DrawUtils::DrawConsoleString( (int)( cx + 10 ), ry, HTR( "No eliminations this round.", "Bu raund henuz kill yok." ) );
+		}
 	}
 }

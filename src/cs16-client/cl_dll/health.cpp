@@ -161,8 +161,7 @@ int CHudHealth:: MsgFunc_Damage(const char *pszName,  int iSize, void *pbuf )
 	// Actually took damage?
 	if ( damageTaken > 0 || armor > 0 )
 	{
-		if ( damageTaken > 0 )
-			TacticalHUD_OnLocalDamage( damageTaken );
+		TacticalHUD_OnLocalDamage( damageTaken, armor );
 		TacticalHUD_OnLocalDamageDir( damageTaken + armor / 2, vecFrom );
 		CalcDamageDirection(vecFrom);
 		if( g_iXash )
