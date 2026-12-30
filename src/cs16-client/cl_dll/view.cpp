@@ -132,17 +132,38 @@ static float GetActiveKnifeInspectDuration( void )
 	}
 }
 
+bool V_GetWeaponInspectState( float *outElapsed, float *outDuration, bool *outIsKnife )
+{
+	if ( g_flInspectStart < 0.0f )
+		return false;
+
+	cl_entity_t *vm = gEngfuncs.GetViewModel();
+	float dur = g_bInspectIsKnife ? GetActiveKnifeInspectDuration() : INSPECT_DURATION;
+	float elapsed = gHUD.m_flTime - g_flInspectStart;
+	bool cancel = ( !vm || vm->model != g_pInspectModel )
+		|| ( elapsed < 0.0f || elapsed >= dur )
+		|| ( in_attack.state & 1 )
+		|| ( in_attack2.state & 1 )
+		|| ( in_reload.state & 1 );
+	if ( cancel )
+	{
+		g_flInspectStart = -1.0f;
+		g_pInspectModel = NULL;
+		return false;
+	}
+
+	if ( outElapsed )  *outElapsed  = elapsed;
+	if ( outDuration ) *outDuration = dur;
+	if ( outIsKnife )  *outIsKnife  = g_bInspectIsKnife;
+	return true;
+}
+
 bool V_GetKnifeInspectState( float *outElapsed, float *outDuration )
 {
-	if ( !g_bInspectIsKnife || g_flInspectStart < 0.0f )
+	bool isKnife = false;
+	if ( !V_GetWeaponInspectState( outElapsed, outDuration, &isKnife ) )
 		return false;
-	float dur = GetActiveKnifeInspectDuration();
-	float elapsed = gHUD.m_flTime - g_flInspectStart;
-	if ( elapsed < 0.0f || elapsed >= dur )
-		return false;
-	if ( outElapsed )  *outElapsed = elapsed;
-	if ( outDuration ) *outDuration = dur;
-	return true;
+	return isKnife;
 }
 
 static int FindModelInspectSequence( model_t *mod )
@@ -177,8 +198,8 @@ static void __CmdFunc_InspectWeapon( void )
 	if ( !vm || !vm->model )
 		return;
 
-	// Only play REAL skeletal inspect animation if the .mdl actually contains one!
-	// Never apply fake camera-angle arm twisting that clips/breaks the viewmodel.
+	// If the .mdl has a native skeletal inspect sequence, play it directly.
+	// Otherwise trigger our smooth weapon-centroid inspect in StudioModelRenderer!
 	int seq = FindModelInspectSequence( vm->model );
 	if ( seq >= 0 )
 	{
@@ -186,10 +207,16 @@ static void __CmdFunc_InspectWeapon( void )
 		vm->curstate.frame = 0.0f;
 		vm->curstate.framerate = 1.0f;
 		vm->curstate.animtime = gHUD.m_flTime;
+		g_flInspectStart = -1.0f;
+		g_pInspectModel = NULL;
+		g_bInspectIsKnife = false;
 	}
-	g_flInspectStart = -1.0f;
-	g_pInspectModel = NULL;
-	g_bInspectIsKnife = false;
+	else
+	{
+		g_flInspectStart = gHUD.m_flTime;
+		g_pInspectModel = vm->model;
+		g_bInspectIsKnife = IsKnifeModelName( vm->model->name );
+	}
 }
 
 static void __CmdFunc_ToggleHand( void )
@@ -1159,10 +1186,7 @@ void V_CalcNormalRefdef ( struct ref_params_s *pparams )
 			}
 		}
 
-		// Real MDL inspect sequences are triggered directly in __CmdFunc_InspectWeapon
-		// without distorting view->angles or clipping the arm.
-		g_flInspectStart = -1.0f;
-		g_pInspectModel = NULL;
+		// Weapon inspect is handled cleanly around the weapon's 3D centroid in StudioModelRenderer.
 	}
 	else if ( pparams->health <= 0 )
 	{
