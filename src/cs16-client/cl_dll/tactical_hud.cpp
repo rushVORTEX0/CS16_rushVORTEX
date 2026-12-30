@@ -200,7 +200,15 @@ static bool StrContainsCI( const char *haystack, const char *needle )
 
 static void Chaos_ResetPhysics( void )
 {
-	gEngfuncs.pfnClientCmd( "sys_timescale 1; mp_buytime 0.5; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_allow_rogues 1; bot_all_weapons; mp_free_armor 0\n" );
+	gEngfuncs.pfnClientCmd( "sys_timescale 1\n" );
+	gEngfuncs.pfnClientCmd( "mp_buytime 0.5\n" );
+	gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_primary \"\"\n" );
+	gEngfuncs.pfnClientCmd( "mp_t_default_weapons_primary \"\"\n" );
+	gEngfuncs.pfnClientCmd( "mp_ct_default_weapons_secondary \"usp\"\n" );
+	gEngfuncs.pfnClientCmd( "mp_t_default_weapons_secondary \"glock18\"\n" );
+	gEngfuncs.pfnClientCmd( "sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10\n" );
+	gEngfuncs.pfnClientCmd( "sv_autobunnyhopping 0; sv_enablebunnyhopping 0; mp_free_armor 0\n" );
+	gEngfuncs.pfnClientCmd( "bot_allow_rogues 1; bot_all_weapons\n" );
 }
 
 static void Chaos_EnforceWeaponLockMode( float flTime, ChaosWeaponLock lock )
@@ -221,13 +229,13 @@ static void Chaos_EnforceWeaponLockMode( float flTime, ChaosWeaponLock lock )
 	if ( lock == CHAOS_WEAP_KNIFE_ONLY )
 	{
 		gEngfuncs.pfnClientCmd( "weapon_knife\n" );
-		g_flChaosEnforceNext = flTime + 0.25f;
+		g_flChaosEnforceNext = flTime + 0.35f;
 	}
 	else if ( lock == CHAOS_WEAP_SNIPER_ONLY )
 	{
 		if ( !StrContainsCI( vn, "awp" ) && !StrContainsCI( vn, "scout" ) && !StrContainsCI( vn, "g3sg1" ) && !StrContainsCI( vn, "sg550" ) )
 		{
-			gEngfuncs.pfnClientCmd( "give weapon_awp; weapon_awp; weapon_scout; weapon_knife\n" );
+			gEngfuncs.pfnClientCmd( "weapon_awp; weapon_scout; weapon_knife\n" );
 			g_flChaosEnforceNext = flTime + 0.35f;
 		}
 	}
@@ -237,7 +245,7 @@ static void Chaos_EnforceWeaponLockMode( float flTime, ChaosWeaponLock lock )
 		     !StrContainsCI( vn, "fiveseven" ) && !StrContainsCI( vn, "p228" ) && !StrContainsCI( vn, "elite" ) )
 		{
 			gEngfuncs.pfnClientCmd( "weapon_deagle; weapon_usp; weapon_glock18; weapon_knife\n" );
-			g_flChaosEnforceNext = flTime + 0.25f;
+			g_flChaosEnforceNext = flTime + 0.35f;
 		}
 	}
 }
@@ -258,18 +266,27 @@ static void Chaos_RollNextRule( float flTime )
 
 	g_iChaosRule = next;
 	g_flChaosBannerEnd = flTime + 5.0f;
-	g_flChaosEnforceNext = flTime + 0.35f;
+	g_flChaosEnforceNext = flTime + 0.45f;
 	g_flLastChaosRollTime = flTime;
 
-	char cmd[768];
+	// Reset physics cleanly in short, safe lines (never exceed engine command line limit!)
+	Chaos_ResetPhysics();
+
+	// Apply chosen rule
 	const ChaosRule &cr = g_ChaosRules[g_iChaosRule];
+	char ruleCmd[384];
+	_snprintf( ruleCmd, sizeof( ruleCmd ) - 1, "%s\n", cr.cmd );
+	ruleCmd[sizeof( ruleCmd ) - 1] = '\0';
+	gEngfuncs.pfnClientCmd( ruleCmd );
+
+	// Broadcast short chat announcement for LAN/multiplayer friends
 	const char *bTitle = HUD_IsTR() ? cr.titleTR : cr.titleEN;
 	const char *bSub   = HUD_IsTR() ? cr.subTR   : cr.subEN;
-	_snprintf( cmd, sizeof( cmd ) - 1,
-		"sys_timescale 1; mp_buytime 0.5; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_allow_rogues 1; bot_all_weapons; mp_free_armor 0; %s; say \"[%s] %s - %s\"\n",
-		cr.cmd, HTR( "CHAOS ROUND", "KAOS RAUNDU" ), bTitle, bSub );
-	cmd[sizeof( cmd ) - 1] = '\0';
-	gEngfuncs.pfnClientCmd( cmd );
+	char sayCmd[192];
+	_snprintf( sayCmd, sizeof( sayCmd ) - 1, "say \"[%s] %s - %s\"\n",
+		HTR( "CHAOS ROUND", "KAOS RAUNDU" ), bTitle, bSub );
+	sayCmd[sizeof( sayCmd ) - 1] = '\0';
+	gEngfuncs.pfnClientCmd( sayCmd );
 
 	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
 		PlaySound( "rushvortex/kill_tick.wav", 0.55f );

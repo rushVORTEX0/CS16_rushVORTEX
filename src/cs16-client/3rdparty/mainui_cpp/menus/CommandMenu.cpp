@@ -271,36 +271,61 @@ void CMenuCommandPanel::OnBotDiffChanged()
 void CMenuCommandPanel::ToggleBhopSurf()
 {
 	if( bhopSurfChk.bChecked )
-		ExecCmd( "sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 100\n" );
+	{
+		EngFuncs::CvarSetValue( "sv_autobunnyhopping", 1.0f );
+		EngFuncs::CvarSetValue( "sv_enablebunnyhopping", 1.0f );
+		EngFuncs::CvarSetValue( "sv_airaccelerate", 100.0f );
+	}
 	else
-		ExecCmd( "sv_autobunnyhopping 0; sv_enablebunnyhopping 0; sv_airaccelerate 10\n" );
+	{
+		EngFuncs::CvarSetValue( "sv_autobunnyhopping", 0.0f );
+		EngFuncs::CvarSetValue( "sv_enablebunnyhopping", 0.0f );
+		EngFuncs::CvarSetValue( "sv_airaccelerate", 10.0f );
+	}
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCommandPanel::ToggleLowGravity()
 {
-	ExecCmd( lowGravChk.bChecked ? "sv_gravity 200\n" : "sv_gravity 800\n" );
+	EngFuncs::CvarSetValue( "sv_gravity", lowGravChk.bChecked ? 200.0f : 800.0f );
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCommandPanel::ToggleFfaDm()
 {
 	if( ffaDmChk.bChecked )
 	{
-		ExecCmd( "mp_freeforall 1; mp_forcerespawn 1; mp_free_armor 2; bot_deathmatch 1\n" );
+		EngFuncs::CvarSetValue( "mp_freeforall", 1.0f );
+		EngFuncs::CvarSetValue( "mp_forcerespawn", 1.0f );
+		EngFuncs::CvarSetValue( "mp_free_armor", 2.0f );
+		EngFuncs::CvarSetValue( "bot_deathmatch", 1.0f );
 		instantRespawnChk.bChecked = true;
 	}
 	else
 	{
-		ExecCmd( "mp_freeforall 0; mp_forcerespawn 0; mp_free_armor 0; bot_deathmatch 0\n" );
+		EngFuncs::CvarSetValue( "mp_freeforall", 0.0f );
+		EngFuncs::CvarSetValue( "mp_forcerespawn", 0.0f );
+		EngFuncs::CvarSetValue( "mp_free_armor", 0.0f );
+		EngFuncs::CvarSetValue( "bot_deathmatch", 0.0f );
 		instantRespawnChk.bChecked = false;
 	}
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCommandPanel::ToggleInfAmmo()
 {
 	if( infAmmoChk.bChecked )
-		ExecCmd( "sv_cheats 1; mp_infinite_ammo 2; sv_infinite_ammo 1\n" );
+	{
+		EngFuncs::CvarSetValue( "sv_cheats", 1.0f );
+		EngFuncs::CvarSetValue( "mp_infinite_ammo", 2.0f );
+		EngFuncs::CvarSetValue( "sv_infinite_ammo", 1.0f );
+	}
 	else
-		ExecCmd( "mp_infinite_ammo 0; sv_infinite_ammo 0\n" );
+	{
+		EngFuncs::CvarSetValue( "mp_infinite_ammo", 0.0f );
+		EngFuncs::CvarSetValue( "sv_infinite_ammo", 0.0f );
+	}
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCommandPanel::ToggleInfNades()
@@ -315,10 +340,8 @@ void CMenuCommandPanel::ToggleInstantRespawn()
 
 void CMenuCommandPanel::ToggleChaosMode()
 {
-	if( chaosModeChk.bChecked )
-		ExecCmd( "cl_chaos_mode 1\n" );
-	else
-		ExecCmd( "chaos_off\n" );
+	EngFuncs::CvarSetValue( "cl_chaos_mode", chaosModeChk.bChecked ? 1.0f : 0.0f );
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCommandPanel::RollNextChaosRule()
