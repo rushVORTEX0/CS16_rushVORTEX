@@ -685,8 +685,8 @@ void UI_UpdateMenu( float flTime )
 		// load scr
 		UI_LoadScriptConfig();
 
-		// Bind INS to Quick Command Menu after config.cfg has loaded
-		EngFuncs::ClientCmd( false, "bind INS menu_cmdpanel\n" );
+		// Bind H and INS to Quick Command Menu after config.cfg has loaded
+		EngFuncs::ClientCmd( false, "bind h menu_cmdpanel; bind INS menu_cmdpanel\n" );
 
 		loadStuff = false;
 	}
@@ -770,10 +770,8 @@ void UI_KeyEvent( int key, int down )
 		CMenuBaseWindow *cur = uiStatic.menu.Current();
 		if( cur && cur->szName && !strcmp( cur->szName, "CMenuCommandPanel" ) )
 		{
-			if( CL_IsActive() )
-				UI_CloseMenu();
-			else
-				cur->Hide();
+			// Let CMenuCommandPanel::KeyDown handle toggle with debounce
+			uiStatic.menu.KeyDownEvent( key );
 		}
 		else
 		{

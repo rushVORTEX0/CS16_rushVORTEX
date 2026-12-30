@@ -19,11 +19,12 @@ static const char *g_szBotDiffs[] = {
 class CMenuCommandPanel : public CMenuFramework
 {
 public:
-	CMenuCommandPanel() : CMenuFramework( "CMenuCommandPanel" ) { }
+	CMenuCommandPanel() : CMenuFramework( "CMenuCommandPanel" ), m_iOpenedTime( 0 ) { }
 
 	bool KeyDown( int key ) override;
 
 private:
+	int m_iOpenedTime;
 	void _Init() override;
 	void _VidInit() override;
 	void ClosePanel();
@@ -80,8 +81,11 @@ void CMenuCommandPanel::ClosePanel()
 
 bool CMenuCommandPanel::KeyDown( int key )
 {
-	if( key == K_INS || key == K_ESCAPE )
+	if( key == K_INS || key == 'h' || key == 'H' || key == K_ESCAPE )
 	{
+		// Ignore the same keypress that just opened the panel from in-game bind
+		if( key != K_ESCAPE && ( uiStatic.realTime - m_iOpenedTime ) < 250 )
+			return true;
 		ClosePanel();
 		return true;
 	}
@@ -144,7 +148,7 @@ void CMenuCommandPanel::OnBotDiffChanged()
 
 void CMenuCommandPanel::_Init()
 {
-	banner.szName = "QUICK COMMAND MENU  [INS]";
+	banner.szName = "QUICK COMMAND MENU  [H / INS]";
 	banner.SetRect( 56, 28, 860, 56 );
 	AddItem( banner );
 
@@ -292,7 +296,7 @@ void CMenuCommandPanel::_Init()
 	xhairBtn.SetRect( c3, y3, w, bh ); y3 += step + 14;
 	xhairBtn.onReleased = UI_Crosshair_Menu;
 
-	closeBtn.SetNameAndStatus( "Close Menu  [INS / ESC]", "Return to the game." );
+	closeBtn.SetNameAndStatus( "Close Menu  [H / INS / ESC]", "Return to the game." );
 	closeBtn.SetRect( c3, y3, w, 42 );
 	closeBtn.onReleased = VoidCb( &CMenuCommandPanel::ClosePanel );
 
@@ -311,6 +315,7 @@ void CMenuCommandPanel::_Init()
 
 void CMenuCommandPanel::_VidInit()
 {
+	m_iOpenedTime = uiStatic.realTime;
 	botStopChk.bChecked     = ( EngFuncs::GetCvarFloat( "bot_stop" ) != 0.0f );
 	botKnivesChk.bChecked   = ( EngFuncs::GetCvarFloat( "bot_knives_only" ) != 0.0f );
 	botDiffSpin.UpdateEditable();
