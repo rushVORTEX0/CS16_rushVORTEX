@@ -276,6 +276,7 @@ void CMenuMain::_VidInit()
 	{
 		EngFuncs::CvarSetValue( "sys_timescale", 1.0f );
 		EngFuncs::CvarSetValue( "cl_chaos_mode", 0.0f );
+		EngFuncs::CvarSetValue( "cl_quick_mode", 0.0f );
 	}
 	VidInit( CL_IsActive() );
 }

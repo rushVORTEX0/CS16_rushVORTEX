@@ -40,6 +40,7 @@ static cvar_t *cl_hud_stats = NULL;
 static cvar_t *cl_perf_overlay = NULL;
 static cvar_t *cl_clutch_mode = NULL;
 static cvar_t *cl_chaos_mode = NULL;
+static cvar_t *cl_quick_mode = NULL;
 static cvar_t *cl_lang = NULL;
 static cvar_t *cl_mvp_sound = NULL;
 
@@ -167,9 +168,9 @@ struct ChaosRule
 static const ChaosRule g_ChaosRules[] = {
 	{ "MOON GRAVITY",    "Low Gravity Jump Battles (200)!",             "AY YERCEKIMI",      "Dusuk yercekimi (200) + havada ziplama!",        "mp_buytime 0.5; sv_gravity 200; sv_airaccelerate 100",                                                                                  CHAOS_WEAP_ANY,         56, 189, 248 },
 	{ "ICE FLOOR",       "Ultra-Slippery Ice Physics!",                 "BUZ ZEMIN",         "Super kaygan buz uzerinde catisma!",             "mp_buytime 0.5; sv_friction 0.1; sv_stopspeed 10; sv_accelerate 2; sv_maxspeed 450",                                                     CHAOS_WEAP_ANY,        125, 211, 252 },
-	{ "TURBO NINJA",     "1.5x Speed + Knives Only! (Buying Disabled)", "TURBO NINJA",       "1.5x Hiz + Sadece Bicak! (Satin alma kapali)",   "sv_cheats 1; sys_timescale 1.5; mp_buytime 0; sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 120; bot_knives_only 1; weapon_knife", CHAOS_WEAP_KNIFE_ONLY,  192, 132, 252 },
-	{ "SNIPER DUEL",     "AWP / Scout Only + Light Gravity!",           "KESKIN NISANCI",    "Sadece AWP/Scout + Hafif Yercekimi!",            "sv_cheats 1; mp_buytime 0; sv_gravity 480; bot_snipers_only 1; give weapon_awp; weapon_awp",                                             CHAOS_WEAP_SNIPER_ONLY, 245, 166, 35 },
-	{ "PISTOL RUSH",     "Pistols Only (Deagle) + 1.25x Speed!",        "TABANCA DUELLOSU",  "Sadece Tabanca (Deagle) + 1.25x Hiz!",           "sv_cheats 1; sys_timescale 1.25; mp_buytime 0; bot_pistols_only 1; give weapon_deagle; weapon_deagle",                                  CHAOS_WEAP_PISTOL_ONLY,  52, 211, 153 },
+	{ "TURBO NINJA",     "1.5x Speed + Knives Only! (Buying Disabled)", "TURBO NINJA",       "1.5x Hiz + Sadece Bicak! (Satin alma kapali)",   "sv_cheats 1; sys_timescale 1.5; mp_buytime 0; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"; sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 120; bot_knives_only; bot_allow_rogues 0; weapon_knife", CHAOS_WEAP_KNIFE_ONLY,  192, 132, 252 },
+	{ "SNIPER DUEL",     "Pure AWP Only + Light Gravity!",              "KESKIN NISANCI",    "Sadece AWP + Hafif Yercekimi!",                  "sv_cheats 1; mp_buytime 0; mp_ct_default_weapons_primary \"awp\"; mp_t_default_weapons_primary \"awp\"; mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"; sv_gravity 480; bot_snipers_only; bot_allow_rogues 0; bot_allow_pistols 0; give weapon_awp; weapon_awp", CHAOS_WEAP_SNIPER_ONLY, 245, 166, 35 },
+	{ "PISTOL RUSH",     "Pure Deagle Only + 1.25x Speed!",             "TABANCA DUELLOSU",  "Sadece Deagle + 1.25x Hiz!",                     "sv_cheats 1; sys_timescale 1.25; mp_buytime 0; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"deagle\"; mp_t_default_weapons_secondary \"deagle\"; bot_pistols_only; bot_allow_rogues 0; give weapon_deagle; weapon_deagle", CHAOS_WEAP_PISTOL_ONLY,  52, 211, 153 },
 	{ "BHOP MADNESS",    "Auto-Bhop + Hyper AirAccel (150)!",           "BHOP CILGINLIGI",   "Auto-Bhop + Hiper Hizlanma (AA 150)!",           "mp_buytime 0.5; sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 150; sv_maxspeed 500",                                  CHAOS_WEAP_ANY,        163, 230, 53 },
 	{ "HEAVY TANK",      "2x Heavy Gravity + Free Full Armor!",         "AGIR TANK",         "2x Agir Yercekimi + Ucretsiz Tam Zirh!",         "mp_buytime 0.5; sv_gravity 1600; mp_free_armor 2; sv_maxspeed 260",                                                                      CHAOS_WEAP_ANY,        248, 113, 113 },
 	{ "FLASH SPEED 2X",  "Full Game at 1.8x TURBO SPEED!",              "ISIK HIZI (2X)",    "Tum oyun 1.8x TURBO HIZDA!",                     "sv_cheats 1; sys_timescale 1.8; mp_buytime 0.5; sv_maxspeed 600; sv_accelerate 18",                                                     CHAOS_WEAP_ANY,        250, 204, 21 },
@@ -199,14 +200,11 @@ static bool StrContainsCI( const char *haystack, const char *needle )
 
 static void Chaos_ResetPhysics( void )
 {
-	gEngfuncs.pfnClientCmd( "sys_timescale 1; mp_buytime 0.5; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_all_weapons; mp_free_armor 0\n" );
+	gEngfuncs.pfnClientCmd( "sys_timescale 1; mp_buytime 0.5; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_allow_rogues 1; bot_all_weapons; mp_free_armor 0\n" );
 }
 
-static void Chaos_EnforceWeaponLock( float flTime )
+static void Chaos_EnforceWeaponLockMode( float flTime, ChaosWeaponLock lock )
 {
-	if ( g_iChaosRule < 0 || g_iChaosRule >= NUM_CHAOS_RULES )
-		return;
-	ChaosWeaponLock lock = g_ChaosRules[g_iChaosRule].weapLock;
 	if ( lock == CHAOS_WEAP_ANY )
 		return;
 	if ( flTime < g_flChaosEnforceNext )
@@ -229,8 +227,8 @@ static void Chaos_EnforceWeaponLock( float flTime )
 	{
 		if ( !StrContainsCI( vn, "awp" ) && !StrContainsCI( vn, "scout" ) && !StrContainsCI( vn, "g3sg1" ) && !StrContainsCI( vn, "sg550" ) )
 		{
-			gEngfuncs.pfnClientCmd( "weapon_awp; weapon_scout; weapon_knife\n" );
-			g_flChaosEnforceNext = flTime + 0.25f;
+			gEngfuncs.pfnClientCmd( "give weapon_awp; weapon_awp; weapon_scout; weapon_knife\n" );
+			g_flChaosEnforceNext = flTime + 0.35f;
 		}
 	}
 	else if ( lock == CHAOS_WEAP_PISTOL_ONLY )
@@ -242,6 +240,13 @@ static void Chaos_EnforceWeaponLock( float flTime )
 			g_flChaosEnforceNext = flTime + 0.25f;
 		}
 	}
+}
+
+static void Chaos_EnforceWeaponLock( float flTime )
+{
+	if ( g_iChaosRule < 0 || g_iChaosRule >= NUM_CHAOS_RULES )
+		return;
+	Chaos_EnforceWeaponLockMode( flTime, g_ChaosRules[g_iChaosRule].weapLock );
 }
 
 static void Chaos_RollNextRule( float flTime )
@@ -256,12 +261,12 @@ static void Chaos_RollNextRule( float flTime )
 	g_flChaosEnforceNext = flTime + 0.35f;
 	g_flLastChaosRollTime = flTime;
 
-	char cmd[512];
+	char cmd[768];
 	const ChaosRule &cr = g_ChaosRules[g_iChaosRule];
 	const char *bTitle = HUD_IsTR() ? cr.titleTR : cr.titleEN;
 	const char *bSub   = HUD_IsTR() ? cr.subTR   : cr.subEN;
 	_snprintf( cmd, sizeof( cmd ) - 1,
-		"sys_timescale 1; mp_buytime 0.5; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_all_weapons; mp_free_armor 0; %s; say \"[%s] %s - %s\"\n",
+		"sys_timescale 1; mp_buytime 0.5; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_allow_rogues 1; bot_all_weapons; mp_free_armor 0; %s; say \"[%s] %s - %s\"\n",
 		cr.cmd, HTR( "CHAOS ROUND", "KAOS RAUNDU" ), bTitle, bSub );
 	cmd[sizeof( cmd ) - 1] = '\0';
 	gEngfuncs.pfnClientCmd( cmd );
@@ -589,6 +594,7 @@ void TacticalHUD_Init( void )
 	cl_perf_overlay    = CVAR_CREATE( "cl_perf_overlay", "1", FCVAR_ARCHIVE );
 	cl_clutch_mode     = CVAR_CREATE( "cl_clutch_mode", "0", FCVAR_ARCHIVE );
 	cl_chaos_mode      = CVAR_CREATE( "cl_chaos_mode", "0", 0 );
+	cl_quick_mode      = CVAR_CREATE( "cl_quick_mode", "0", 0 );
 	cl_lang            = CVAR_CREATE( "cl_lang", "0", FCVAR_ARCHIVE );
 	cl_mvp_sound       = CVAR_CREATE( "cl_mvp_sound", "1", FCVAR_ARCHIVE );
 	cl_kd_overlay      = CVAR_CREATE( "cl_kd_overlay", "1", FCVAR_ARCHIVE );
@@ -908,6 +914,14 @@ void TacticalHUD_DrawOverlays( float flTime )
 	}
 	if ( chaosNow && g_iChaosRule >= 0 && !g_iUser1 && gHUD.m_Health.m_iHealth > 0 )
 		Chaos_EnforceWeaponLock( flTime );
+	else if ( !chaosNow && cl_quick_mode && !g_iUser1 && gHUD.m_Health.m_iHealth > 0 )
+	{
+		int qm = (int)cl_quick_mode->value;
+		if ( qm == 1 )
+			Chaos_EnforceWeaponLockMode( flTime, CHAOS_WEAP_SNIPER_ONLY );
+		else if ( qm == 2 )
+			Chaos_EnforceWeaponLockMode( flTime, CHAOS_WEAP_KNIFE_ONLY );
+	}
 
 	// Eye-friendly dark flashbang replacement
 	if ( cl_dark_flash && cl_dark_flash->value != 0.0f )
@@ -1290,6 +1304,30 @@ void TacticalHUD_DrawOverlays( float flTime )
 		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 56, 189, 248, 255 );
 		DrawUtils::SetConsoleTextColor( 0.85f, 0.94f, 1.0f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, kdBuf );
+		topLeftY += 24;
+	}
+
+	// --- Active Quick Mode Pill (AWP Arena / Knife + Bhop) ---
+	if ( !chaosNow && cl_quick_mode && cl_quick_mode->value > 0.5f )
+	{
+		int qm = (int)cl_quick_mode->value;
+		const char *qTxt = ( qm == 1 ) ? HTR( "MODE: AWP ARENA", "MOD: AWP ARENA" )
+			: ( qm == 2 ? HTR( "MODE: KNIFE + BHOP", "MOD: BICAK + BHOP" ) : HTR( "MODE: 1v5 CLUTCH", "MOD: 1v5 CLUTCH" ) );
+		int qr = ( qm == 1 ) ? 245 : ( qm == 2 ? 56 : 239 );
+		int qg = ( qm == 1 ) ? 166 : ( qm == 2 ? 189 : 68 );
+		int qb = ( qm == 1 ) ? 35  : ( qm == 2 ? 248 : 68 );
+
+		int tw = DrawUtils::ConsoleStringLen( qTxt );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = topLeftY;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 14, 16, 24, 200 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, qr, qg, qb, 210 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, qr, qg, qb, 255 );
+		DrawUtils::SetConsoleTextColor( qr / 255.0f, qg / 255.0f, qb / 255.0f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, qTxt );
 		topLeftY += 24;
 	}
 

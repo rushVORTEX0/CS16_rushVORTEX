@@ -284,22 +284,22 @@ internal sealed class LauncherForm : Form
 
         _modeAwpBtn = CreateModeButton("AWP ARENA", new Point(14, 30), Color.FromArgb(245, 166, 35));
         _modeAwpBtn.Click += (s, e) => LaunchQuickMode(
-            "sv_cheats 1\nmp_freezetime 0\nmp_forcerespawn 1\nmp_startmoney 16000\nmp_buytime 99\nmp_autoteambalance 1\nmp_limitteams 2\nbot_all_weapons\nbot_snipers_only 1\nbot_quota 8\nsv_restart 1\nmapchangecfgfile \"\"\n");
+            "sv_cheats 1\ncl_quick_mode 1\ncl_chaos_mode 0\nmp_freezetime 0\nmp_forcerespawn 1\nmp_buytime 0\nmp_ct_default_weapons_primary \"awp\"\nmp_t_default_weapons_primary \"awp\"\nmp_ct_default_weapons_secondary \"\"\nmp_t_default_weapons_secondary \"\"\nmp_autoteambalance 1\nmp_limitteams 2\nbot_snipers_only\nbot_allow_rogues 0\nbot_allow_pistols 0\nbot_quota 8\nsv_restart 1\n");
         modesCard.Controls.Add(_modeAwpBtn);
 
         _modeBhopBtn = CreateModeButton("KNIFE + BHOP", new Point(210, 30), Color.FromArgb(56, 189, 248));
         _modeBhopBtn.Click += (s, e) => LaunchQuickMode(
-            "sv_autobunnyhopping 1\nsv_enablebunnyhopping 1\nsv_airaccelerate 100\nmp_freezetime 0\nbot_all_weapons\nbot_knives_only 1\nbot_quota 8\nsv_restart 1\nmapchangecfgfile \"\"\n");
+            "sv_cheats 1\ncl_quick_mode 2\ncl_chaos_mode 0\nsv_autobunnyhopping 1\nsv_enablebunnyhopping 1\nsv_airaccelerate 100\nmp_freezetime 0\nmp_buytime 0\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"\"\nmp_t_default_weapons_secondary \"\"\nbot_knives_only\nbot_allow_rogues 0\nbot_quota 8\nsv_restart 1\n");
         modesCard.Controls.Add(_modeBhopBtn);
 
         _modeClutchBtn = CreateModeButton("1v5 CLUTCH", new Point(14, 66), Color.FromArgb(239, 68, 68));
         _modeClutchBtn.Click += (s, e) => LaunchQuickMode(
-            "mp_autoteambalance 0\nmp_limitteams 0\nbot_difficulty 3\nbot_all_weapons\nbot_kick\nbot_quota 0\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nmp_freezetime 2\nsv_restart 1\nmapchangecfgfile \"\"\n");
+            "cl_quick_mode 3\ncl_chaos_mode 0\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_buytime 0.5\nmp_autoteambalance 0\nmp_limitteams 0\nbot_difficulty 3\nbot_all_weapons\nbot_kick\nbot_quota 0\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nmp_freezetime 2\nsv_restart 1\n");
         modesCard.Controls.Add(_modeClutchBtn);
 
         _modeChaosBtn = CreateModeButton("CHAOS PARTY", new Point(210, 66), Color.FromArgb(192, 132, 252));
         _modeChaosBtn.Click += (s, e) => LaunchQuickMode(
-            "cl_chaos_mode 1\nmp_freezetime 2\nbot_all_weapons\nbot_quota 9\nsv_restart 1\nmapchangecfgfile \"\"\n");
+            "sv_cheats 1\ncl_quick_mode 0\ncl_chaos_mode 1\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_freezetime 2\nbot_all_weapons\nbot_quota 9\n");
         modesCard.Controls.Add(_modeChaosBtn);
 
         // Recorded Demos / Replay Card
@@ -810,7 +810,7 @@ internal sealed class LauncherForm : Form
             File.WriteAllText(cfgPath, cfgContent);
         }
         catch { }
-        LaunchGame("+mapchangecfgfile rv_mode.cfg +map de_dust2");
+        LaunchGame("+maxplayers 16 +map de_dust2");
     }
 
     private void LaunchGame(string extraArgs = "")
@@ -822,9 +822,19 @@ internal sealed class LauncherForm : Form
             return;
         }
 
+        if (string.IsNullOrEmpty(extraArgs))
+        {
+            try
+            {
+                string cfgPath = Path.Combine(_baseDir, "cstrike", "rv_mode.cfg");
+                File.WriteAllText(cfgPath, "mp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"usp\"\nmp_t_default_weapons_secondary \"glock18\"\nmp_buytime 0.5\nbot_all_weapons\n");
+            }
+            catch { }
+        }
+
         string args = "-game cstrike -console -noforcemparms -noforcemaccel -noforcemspd +exec autoexec.cfg +sys_timescale 1";
         if (string.IsNullOrEmpty(extraArgs))
-            args += " +cl_chaos_mode 0 +mapchangecfgfile \"\"";
+            args += " +cl_chaos_mode 0";
         args += (_modeCombo.SelectedIndex == 0) ? " -fullscreen" : " -windowed";
 
         string resSel = _resCombo.SelectedItem as string ?? "";
