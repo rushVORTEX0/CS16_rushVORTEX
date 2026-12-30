@@ -1180,6 +1180,9 @@ void UI_Init( void )
 		}
 	}
 
+	// Ensure INS opens the Quick Command Menu by default
+	EngFuncs::ClientCmd( false, "bind INS menu_cmdpanel\n" );
+
 	g_FontMgr = new CFontManager();
 
 	uiStatic.initialized = true;

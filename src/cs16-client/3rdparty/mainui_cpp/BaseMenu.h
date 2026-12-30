@@ -323,6 +323,7 @@ void UI_OpenUpdatePage(bool engine , bool preferstore);
 void UI_Crosshair_Menu( void );
 void UI_SkinChanger_Menu( void );
 void UI_Gameplay_Menu( void );
+void UI_CommandPanel_Menu( void );
 
 //
 //-----------------------------------------------------

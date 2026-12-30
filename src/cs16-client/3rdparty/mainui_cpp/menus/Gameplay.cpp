@@ -404,18 +404,18 @@ void CMenuGameplay::_Init()
 	});
 	py += 72;
 
-	addBotsBtn.SetNameAndStatus( "Add Bots (+4)", "Add 4 YaPB bots to the active local server." );
+	addBotsBtn.SetNameAndStatus( "Add Bots (+4)", "Add 4 bots to the active local server." );
 	addBotsBtn.SetRect( p1, py, 165, 40 );
 	addBotsBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( addBotsBtn.onReleased, {
-		((CMenuGameplay*)pExtra)->ExecCmdFeedback( "yb add; yb add; yb add; yb add\n" );
+		((CMenuGameplay*)pExtra)->ExecCmdFeedback( "bot_add; bot_add; bot_add; bot_add\n" );
 	});
 
-	kickBotsBtn.SetNameAndStatus( "Kick All Bots", "Remove all YaPB bots from the server." );
+	kickBotsBtn.SetNameAndStatus( "Kick All Bots", "Remove all bots from the server." );
 	kickBotsBtn.SetRect( p1 + 175, py, 165, 40 );
 	kickBotsBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( kickBotsBtn.onReleased, {
-		((CMenuGameplay*)pExtra)->ExecCmdFeedback( "yb kickall\n" );
+		((CMenuGameplay*)pExtra)->ExecCmdFeedback( "bot_kick\n" );
 	});
 
 	int p2 = 460, py2 = 180;
