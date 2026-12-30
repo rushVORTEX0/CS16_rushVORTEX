@@ -133,6 +133,9 @@ void CMenuGameplay::SwitchTab( int tab )
 	bool t1 = ( tab == 1 );
 	bool t2 = ( tab == 2 );
 
+	for( int i = 0; i < 3; i++ )
+		tabBtns[i].bSelected = ( i == tab );
+
 	vmOffsetX.SetVisibility( t0 );
 	vmOffsetY.SetVisibility( t0 );
 	vmOffsetZ.SetVisibility( t0 );
@@ -291,8 +294,8 @@ void CMenuGameplay::_Init()
 	resetVmBtn.onReleased = VoidCb( &CMenuGameplay::ResetViewmodel );
 
 	// --- TAB 1: HUD & VISUALS ---
-	int h1 = 56, hy = 166;
-	const int hStep = 40;
+	int h1 = 56, hy = 158;
+	const int hStep = 38;
 
 	modernHud.SetNameAndStatus( "Pro Vector HUD (CS2 Style)", "Modern Vitals, Ammo, Money & Match Header." );
 	modernHud.LinkCvar( "cl_modern_hud" );
@@ -330,7 +333,7 @@ void CMenuGameplay::_Init()
 	modernDamage.LinkCvar( "cl_modern_damage" );
 	modernDamage.SetRect( h1, hy, 24, 24 );
 
-	int h2 = 460, hy2 = 166;
+	int h2 = 460, hy2 = 158;
 	proSounds.SetNameAndStatus( "Pro HS / Kill / ACE Sounds", "Metallic dink, kill tick and ACE chord." );
 	proSounds.LinkCvar( "cl_pro_sounds" );
 	proSounds.SetRect( h2, hy2, 24, 24 ); hy2 += hStep;
@@ -369,17 +372,17 @@ void CMenuGameplay::_Init()
 
 	// Visual gamma/brightness presets at bottom-left of Tab 1
 	visClassicBtn.SetNameAndStatus( "Visual: Classic", "Balanced CS 1.6 brightness & gamma." );
-	visClassicBtn.SetRect( 56, 520, 148, 36 );
+	visClassicBtn.SetRect( 56, 524, 148, 36 );
 	visClassicBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( visClassicBtn.onReleased, { ((CMenuGameplay*)pExtra)->ApplyVisualPreset( 0 ); } );
 
 	visVividBtn.SetNameAndStatus( "Visual: Vivid", "Bright competitive visibility boost." );
-	visVividBtn.SetRect( 214, 520, 148, 36 );
+	visVividBtn.SetRect( 214, 524, 148, 36 );
 	visVividBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( visVividBtn.onReleased, { ((CMenuGameplay*)pExtra)->ApplyVisualPreset( 1 ); } );
 
 	visDarkBtn.SetNameAndStatus( "Visual: Crisp Dark", "Higher contrast, deeper dark tones." );
-	visDarkBtn.SetRect( 372, 520, 148, 36 );
+	visDarkBtn.SetRect( 372, 524, 148, 36 );
 	visDarkBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( visDarkBtn.onReleased, { ((CMenuGameplay*)pExtra)->ApplyVisualPreset( 2 ); } );
 

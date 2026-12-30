@@ -39,6 +39,7 @@ private:
 	void PitchInvert( void );
 	void SyncSensFromSlider();
 	void SyncSensFromField();
+	void UpdateAccelState();
 
 	CMenuPicButton done, inputDev;
 
@@ -70,11 +71,24 @@ void CAdvancedControls::SyncSensFromSlider()
 
 void CAdvancedControls::SyncSensFromField()
 {
-	float val = (float)atof( sensField.GetBuffer() );
+	const char *buf = sensField.GetBuffer();
+	if( !buf || !buf[0] )
+		return;
+	char *endPtr = NULL;
+	float val = (float)strtod( buf, &endPtr );
+	if( endPtr == buf || val <= 0.0f )
+		return;
 	val = bound( 0.1f, val, 15.0f );
 	sensitivity.SetCurrentValue( val );
 	sensitivity.SetCvarValue( val );
 	EngFuncs::CvarSetValue( "sensitivity", val );
+}
+
+void CAdvancedControls::UpdateAccelState()
+{
+	bool accelOff = ( (int)accelMode.GetCurrentValue() == 0 );
+	accelExp.SetGrayed( accelOff );
+	accelScale.SetGrayed( accelOff );
 }
 
 void CAdvancedControls::GetConfig()
@@ -112,6 +126,7 @@ void CAdvancedControls::GetConfig()
 	autoaim.UpdateEditable();
 
 	ToggleLookCheckboxes( false );
+	UpdateAccelState();
 }
 
 void CAdvancedControls::PitchInvert()
@@ -160,75 +175,79 @@ void CAdvancedControls::SaveAndPopMenu()
 void CAdvancedControls::_Init( void )
 {
 	banner.szName = "MOUSE & RAW INPUT";
-	banner.SetRect( 56, 36, 700, 64 );
+	banner.SetRect( 56, 32, 700, 60 );
 	AddItem( banner );
 
-	// Left column: Raw Input & Pro Tuning
-	int c1 = 56;
-	int y = 132;
+	// Left column: Raw Input, Sensitivity & Acceleration
+	const int c1 = 56;
+	const int col1W = 360;
+	int y = 128;
 
 	rawinput.SetNameAndStatus( "Raw Mouse Input (m_rawinput)", "Direct hardware input bypassing Windows acceleration & scaling." );
 	rawinput.LinkCvar( "m_rawinput" );
-	rawinput.SetRect( c1, y, 28, 28 ); y += 64;
+	rawinput.SetRect( c1, y, 24, 24 ); y += 64;
 
-	sensitivity.szName = "Mouse Sensitivity";
+	sensitivity.SetNameAndStatus( "Mouse Sensitivity", "Primary aiming sensitivity (sensitivity)." );
 	sensitivity.Setup( 0.1f, 15.0f, 0.05f );
 	sensitivity.LinkCvar( "sensitivity" );
-	sensitivity.SetRect( c1, y, 300, 22 );
+	sensitivity.SetRect( c1, y, 262, 22 );
 	sensitivity.onChanged = VoidCb( &CAdvancedControls::SyncSensFromSlider );
 
 	sensField.iMaxLength = 8;
-	sensField.SetRect( c1 + 316, y - 4, 86, 30 );
+	sensField.SetRect( c1 + 274, y - 5, 86, 32 );
 	sensField.onChanged = VoidCb( &CAdvancedControls::SyncSensFromField );
 	y += 66;
 
-	zoomRatio.szName = "Zoom Sensitivity Ratio";
+	zoomRatio.SetNameAndStatus( "Zoom Sensitivity Ratio", "Scoped sniper sensitivity multiplier (zoom_sensitivity_ratio)." );
 	zoomRatio.Setup( 0.1f, 2.5f, 0.05f );
 	zoomRatio.LinkCvar( "zoom_sensitivity_ratio" );
-	zoomRatio.SetRect( c1, y, 300, 22 ); y += 66;
+	zoomRatio.SetRect( c1, y, col1W, 22 ); y += 72;
 
 	static CStringArrayModel accelModel( g_szAccelModes, 4 );
+	accelMode.SetNameAndStatus( "Mouse Acceleration Mode", "Select acceleration curve (Off = Pure 1:1 raw tracking)." );
 	accelMode.Setup( &accelModel );
 	accelMode.LinkCvar( "m_customaccel", CMenuEditable::CVAR_VALUE );
-	accelMode.SetRect( c1, y - 6, 300, 32 ); y += 66;
+	accelMode.onChanged = VoidCb( &CAdvancedControls::UpdateAccelState );
+	accelMode.SetRect( c1, y, col1W, 32 ); y += 74;
 
-	accelExp.szName = "Acceleration Exponent (m_customaccel_exponent)";
+	accelExp.SetNameAndStatus( "Acceleration Exponent", "Curve steepness when acceleration is active (m_customaccel_exponent)." );
 	accelExp.Setup( 1.0f, 2.0f, 0.01f );
 	accelExp.LinkCvar( "m_customaccel_exponent" );
-	accelExp.SetRect( c1, y, 300, 22 ); y += 66;
+	accelExp.SetRect( c1, y, col1W, 22 ); y += 66;
 
-	accelScale.szName = "Acceleration Scale (m_customaccel_scale)";
+	accelScale.SetNameAndStatus( "Acceleration Scale", "Acceleration multiplier strength (m_customaccel_scale)." );
 	accelScale.Setup( 0.0f, 0.2f, 0.005f );
 	accelScale.LinkCvar( "m_customaccel_scale" );
-	accelScale.SetRect( c1, y, 300, 22 ); y += 56;
+	accelScale.SetRect( c1, y, col1W, 22 ); y += 54;
 
 	lookFilter.SetNameAndStatus( "Mouse Filter (Smoothing)", "Averages mouse movement over two frames (m_filter)." );
 	lookFilter.LinkCvar( "m_filter" );
-	lookFilter.SetRect( c1, y, 24, 24 ); y += 40;
+	lookFilter.SetRect( c1, y, 24, 24 ); y += 38;
 
 	invertMouse.SetNameAndStatus( "Invert Mouse (Pitch)", "Reverse vertical look direction." );
 	invertMouse.onChanged = VoidCb( &CAdvancedControls::PitchInvert );
 	invertMouse.SetRect( c1, y, 24, 24 );
 
 	// Right column: Extra Controls & Actions
-	int c2 = 540;
-	int ry = 132;
+	const int c2 = 500;
+	const int col2W = 280;
+	int ry = 152;
 
-	yawField.szName = "Mouse Yaw (m_yaw)";
+	yawField.SetNameAndStatus( "Mouse Yaw (m_yaw)", "Horizontal degrees turned per count (default: 0.022)." );
 	yawField.iMaxLength = 10;
 	yawField.LinkCvar( "m_yaw" );
-	yawField.SetRect( c2, ry + 18, 220, 32 ); ry += 82;
+	yawField.SetRect( c2, ry, col2W, 32 ); ry += 64;
 
 	mouseLook.SetNameAndStatus( "Mouse Look", "Use mouse to look around freely." );
 	SET_EVENT( mouseLook.onChanged,
 		((CAdvancedControls*)pSelf->Parent())->ToggleLookCheckboxes( true ) );
 	mouseLook.SetRect( c2, ry, 24, 24 ); ry += 40;
 
-	lookSpring.SetNameAndStatus( "Look Spring", "Return view to center when moving forward." );
+	lookSpring.SetNameAndStatus( "Look Spring", "Return view to center when moving forward (requires Mouse Look off)." );
 	lookSpring.LinkCvar( "lookspring" );
 	lookSpring.SetRect( c2, ry, 24, 24 ); ry += 40;
 
-	lookStrafe.SetNameAndStatus( "Look Strafe", "Strafe instead of turn with look modifier." );
+	lookStrafe.SetNameAndStatus( "Look Strafe", "Strafe instead of turn with look modifier (requires Mouse Look off)." );
 	lookStrafe.LinkCvar( "lookstrafe" );
 	lookStrafe.SetRect( c2, ry, 24, 24 ); ry += 40;
 
@@ -238,16 +257,16 @@ void CAdvancedControls::_Init( void )
 
 	autoaim.SetNameAndStatus( "Auto-Aim", "Server-controlled aim assistance (sv_aim)." );
 	autoaim.LinkCvar( "sv_aim" );
-	autoaim.SetRect( c2, ry, 24, 24 ); ry += 64;
+	autoaim.SetRect( c2, ry, 24, 24 ); ry += 62;
 
 	inputDev.SetNameAndStatus( "Input Devices", "Toggle mouse, touch or gamepad controls." );
 	inputDev.onReleased = UI_InputDevices_Menu;
-	inputDev.SetRect( c2, ry, 260, 40 );
+	inputDev.SetRect( c2, ry, col2W, 42 );
 	if( CL_IsActive() && !EngFuncs::GetCvarFloat( "host_serverstate" ) )
 		inputDev.SetGrayed( true );
 
 	done.SetNameAndStatus( "Done", "Save mouse settings and return." );
-	done.SetRect( c2, 620, 260, 44 );
+	done.SetRect( c2, 608, col2W, 44 );
 	done.onReleased = VoidCb( &CAdvancedControls::SaveAndPopMenu );
 
 	AddItem( rawinput );

@@ -432,12 +432,13 @@ void CMenuCrosshair::_Init()
 
 	useXhair.SetNameAndStatus( "Enhanced Crosshair", "Enable the custom vector crosshair renderer." );
 	useXhair.LinkCvar( "xhair_enable" );
-	useXhair.SetRect( c1, y, 24, 24 ); y += 38;
+	useXhair.SetRect( c1, y, 24, 24 ); y += 60;
 
 	static CStringArrayModel styleModel( g_szXhairStyles, 4 );
+	styleSpin.SetNameAndStatus( "Crosshair Style", "Choose static, dynamic, or dot-only crosshair behavior." );
 	styleSpin.Setup( &styleModel );
 	styleSpin.LinkCvar( "xhair_style", CMenuEditable::CVAR_VALUE );
-	styleSpin.SetRect( c1, y + 4, 260, 32 ); y += 52;
+	styleSpin.SetRect( c1, y, 264, 32 ); y += 52;
 
 	dot.SetNameAndStatus( "Center Dot", "Draw a crisp center dot inside the crosshair." );
 	dot.LinkCvar( "xhair_dot" );
@@ -476,8 +477,8 @@ void CMenuCrosshair::_Init()
 
 	// Column 2: Geometry & Color Sliders
 	int c2 = 360;
-	int sy = 194;
-	const int sStep = 46;
+	int sy = 186;
+	const int sStep = 45;
 	const int sw = 260;
 
 	size.szName = "Length";

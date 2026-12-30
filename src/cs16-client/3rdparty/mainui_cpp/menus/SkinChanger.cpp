@@ -709,6 +709,11 @@ private:
 void CMenuSkinChanger::SwitchTab( SkinTab tab )
 {
 	activeTab = tab;
+	weaponsTabBtn.bSelected = ( activeTab == TAB_WEAPONS );
+	knivesTabBtn.bSelected  = ( activeTab == TAB_KNIVES );
+	glovesTabBtn.bSelected  = ( activeTab == TAB_GLOVES );
+	skyTabBtn.bSelected     = ( activeTab == TAB_SKYBOXES );
+
 	weaponsTable.SetVisibility( activeTab == TAB_WEAPONS );
 	skinsTable.SetVisibility( activeTab == TAB_WEAPONS );
 	knifeModelsTable.SetVisibility( activeTab == TAB_KNIVES );

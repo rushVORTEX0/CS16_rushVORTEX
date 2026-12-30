@@ -115,6 +115,7 @@ CMenuPicButton::CMenuPicButton() : BaseClass()
 	iOldState = BUTTON_NOFOCUS;
 	m_iLastFocusTime = -512;
 	bPulse = false;
+	bSelected = false;
 
 	size = uiStatic.buttons_draw_size;
 
@@ -270,6 +271,13 @@ void CMenuPicButton::Draw( )
 		accentCol = 0xFFF5A623;
 		textCol   = 0xFFFFFFFF;
 	}
+	else if( bSelected )
+	{
+		bgCol     = 0xE6222E42;
+		borderCol = 0xFFC4851C;
+		accentCol = 0xFFF5A623;
+		textCol   = 0xFFFFD166;
+	}
 
 	UI_FillRect( m_scPos, m_scSize, bgCol );
 	UI_DrawRectangleExt( m_scPos, m_scSize, borderCol, 1 );
@@ -279,13 +287,14 @@ void CMenuPicButton::Draw( )
 	UI_FillRect( m_scPos.x, m_scPos.y, barW, m_scSize.h, accentCol );
 
 	int textShift = isFocused ? (int)( 4 * uiStatic.scaleX ) : 0;
-	Point textPos( m_scPos.x + (int)( 18 * uiStatic.scaleX ) + textShift, m_scPos.y );
-	int tw = m_scSize.w - (int)( 24 * uiStatic.scaleX ) - textShift;
+	Point textPos( m_scPos.x + (int)( 16 * uiStatic.scaleX ) + textShift, m_scPos.y );
+	int rightPad = isFocused ? (int)( 32 * uiStatic.scaleX ) : (int)( 12 * uiStatic.scaleX );
+	int tw = m_scSize.w - (int)( 16 * uiStatic.scaleX ) - textShift - rightPad;
 	if( tw < 1 ) tw = 1;
 	Size textSize( tw, m_scSize.h );
 
 	const char *label = ( szName && szName[0] ) ? szName : "";
-	UI_DrawString( isFocused ? uiStatic.hBoldFont : font, textPos, textSize, label, textCol, m_scChSize, QM_LEFT, ETF_SHADOW | ETF_NOSIZELIMIT | ETF_FORCECOL );
+	UI_DrawString( ( isFocused || bSelected ) ? uiStatic.hBoldFont : font, textPos, textSize, label, textCol, m_scChSize, QM_LEFT, ETF_SHADOW | ETF_FORCECOL );
 
 	// Subtle hover indicator chevron on right edge
 	if( isFocused )

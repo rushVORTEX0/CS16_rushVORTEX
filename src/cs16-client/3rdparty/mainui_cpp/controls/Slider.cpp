@@ -63,6 +63,12 @@ void CMenuSlider::VidInit(  )
 
 bool CMenuSlider::KeyUp( int key )
 {
+	if( iFlags & QMF_GRAYED )
+	{
+		m_iKeepSlider = false;
+		return false;
+	}
+
 	if( m_iKeepSlider )
 	{
 		// tell menu about changes
@@ -71,7 +77,6 @@ bool CMenuSlider::KeyUp( int key )
 		m_iKeepSlider = false; // button released
 	}
 	return true;
-
 }
 
 /*
@@ -81,6 +86,9 @@ CMenuSlider::Key
 */
 bool CMenuSlider::KeyDown( int key )
 {
+	if( iFlags & QMF_GRAYED )
+		return false;
+
 	if( UI::Key::IsLeftMouse( key ))
 	{
 		if( !UI_CursorInRect( m_scPos, m_scSize ) )
@@ -91,12 +99,14 @@ bool CMenuSlider::KeyDown( int key )
 
 		m_iKeepSlider = true;
 
-		// immediately move slider into specified place
-		int	dist, numSteps;
-
-		dist = uiStatic.cursorX - (m_scPos.x + m_iSliderOutlineWidth + m_scCenterBox.w);
-		numSteps = floor(dist / m_flDrawStep);
-		m_flCurValue = bound( m_flMinValue, numSteps * m_flRange + m_flMinValue, m_flMaxValue );
+		// Move slider directly to the clicked track position (matching Draw drag math)
+		float denom = ( m_scSize.w > 1 ) ? (float)m_scSize.w : 1.0f;
+		float frac = (float)( uiStatic.cursorX - m_scPos.x ) / denom;
+		frac = bound( 0.0f, frac, 1.0f );
+		float raw = m_flMinValue + frac * ( m_flMaxValue - m_flMinValue );
+		if( m_flRange > 0.0f )
+			raw = floor( ( raw - m_flMinValue ) / m_flRange + 0.5f ) * m_flRange + m_flMinValue;
+		m_flCurValue = bound( m_flMinValue, raw, m_flMaxValue );
 
 		// tell menu about changes
 		SetCvarValue( m_flCurValue );
@@ -150,6 +160,11 @@ CMenuSlider::Draw
 */
 void CMenuSlider::Draw( void )
 {
+	const bool isGrayed = ( iFlags & QMF_GRAYED ) != 0;
+
+	if( isGrayed )
+		m_iKeepSlider = false;
+
 	if( m_iKeepSlider )
 	{
 		if( !UI_CursorInRect( m_scPos.x - 20, m_scPos.y - 40, m_scSize.w + 40, m_scSize.h + 80 ) )
@@ -170,7 +185,7 @@ void CMenuSlider::Draw( void )
 	}
 
 	m_flCurValue = bound( m_flMinValue, m_flCurValue, m_flMaxValue );
-	const bool isFocused = ( this == m_pParent->ItemAtCursor() ) || m_iKeepSlider;
+	const bool isFocused = !isGrayed && ( ( this == m_pParent->ItemAtCursor() ) || m_iKeepSlider );
 	const float span = ( m_flMaxValue - m_flMinValue );
 	const float frac = ( span > 0.0001f ) ? ( ( m_flCurValue - m_flMinValue ) / span ) : 0.0f;
 
@@ -178,13 +193,16 @@ void CMenuSlider::Draw( void )
 	int trackH = (int)( 8 * uiStatic.scaleY );
 	if( trackH < 6 ) trackH = 6;
 	int trackY = m_scPos.y + ( m_scSize.h - trackH ) / 2;
-	UI_FillRect( m_scPos.x, trackY, m_scSize.w, trackH, 0xCC161F2D );
-	UI_DrawRectangleExt( m_scPos.x, trackY, m_scSize.w, trackH, isFocused ? 0xFF4B6485 : 0xFF2B3A50, 1 );
+	unsigned int trackBg  = isGrayed ? 0x8010161F : 0xCC161F2D;
+	unsigned int trackBdr = isGrayed ? 0xFF283446 : ( isFocused ? 0xFF4B6485 : 0xFF2B3A50 );
+	unsigned int fillCol  = isGrayed ? 0xFF48586E : ( isFocused ? 0xFFFFBA3D : 0xFFF5A623 );
+	UI_FillRect( m_scPos.x, trackY, m_scSize.w, trackH, trackBg );
+	UI_DrawRectangleExt( m_scPos.x, trackY, m_scSize.w, trackH, trackBdr, 1 );
 
 	// Active fill
 	int fillW = (int)( frac * m_scSize.w );
 	if( fillW > 0 )
-		UI_FillRect( m_scPos.x, trackY, fillW, trackH, isFocused ? 0xFFFFBA3D : 0xFFF5A623 );
+		UI_FillRect( m_scPos.x, trackY, fillW, trackH, fillCol );
 
 	// Crisp thumb handle
 	int thumbW = (int)( 10 * uiStatic.scaleX );
@@ -193,16 +211,14 @@ void CMenuSlider::Draw( void )
 	int thumbX = m_scPos.x + fillW - thumbW / 2;
 	int maxOff = ( m_scSize.w > thumbW ) ? ( m_scSize.w - thumbW ) : 0;
 	thumbX = bound( m_scPos.x, thumbX, m_scPos.x + maxOff );
-	UI_FillRect( thumbX, m_scPos.y + ( m_scSize.h - thumbH ) / 2, thumbW, thumbH, isFocused ? 0xFFFFFFFF : 0xFFE6EDF5 );
-	UI_DrawRectangleExt( thumbX, m_scPos.y + ( m_scSize.h - thumbH ) / 2, thumbW, thumbH, 0xFFF5A623, 1 );
+	unsigned int thumbFill = isGrayed ? 0xFF6B7B90 : ( isFocused ? 0xFFFFFFFF : 0xFFE6EDF5 );
+	unsigned int thumbBdr  = isGrayed ? 0xFF3A495E : 0xFFF5A623;
+	UI_FillRect( thumbX, m_scPos.y + ( m_scSize.h - thumbH ) / 2, thumbW, thumbH, thumbFill );
+	UI_DrawRectangleExt( thumbX, m_scPos.y + ( m_scSize.h - thumbH ) / 2, thumbW, thumbH, thumbBdr, 1 );
 
-	// Label + numeric value readout above track
+	// Label + numeric value readout above track (strictly non-overlapping)
 	int labelY = m_scPos.y - (int)( m_scChSize * 1.15f );
-	unsigned int labelCol = isFocused ? 0xFFFFFFFF : 0xFFBAC8DB;
-	if( szName && szName[0] )
-	{
-		UI_DrawString( font, m_scPos.x, labelY, m_scSize.w, m_scChSize, szName, labelCol, m_scChSize, QM_LEFT, ETF_SHADOW | ETF_FORCECOL | ETF_NOSIZELIMIT );
-	}
+	unsigned int labelCol = isGrayed ? 0xFF7B8CA3 : ( isFocused ? 0xFFFFFFFF : 0xFFD4DFEE );
 
 	char valBuf[32];
 	if( m_flRange < 0.05f )
@@ -212,8 +228,22 @@ void CMenuSlider::Draw( void )
 	else
 		snprintf( valBuf, sizeof( valBuf ), "%d", (int)floor( m_flCurValue + 0.5f ) );
 
-	UI_DrawString( uiStatic.hSmallFont, m_scPos.x, labelY, m_scSize.w, m_scChSize, valBuf,
-		isFocused ? 0xFFF5A623 : 0xFF9FB0C7, UI_SMALL_CHAR_HEIGHT * uiStatic.scaleY, QM_RIGHT, ETF_FORCECOL | ETF_NOSIZELIMIT );
+	int valChH = (int)( UI_SMALL_CHAR_HEIGHT * uiStatic.scaleY );
+	int valW = g_FontMgr->GetTextWideScaled( uiStatic.hSmallFont, valBuf, valChH ) + (int)( 12 * uiStatic.scaleX );
+	int minValW = (int)( 56 * uiStatic.scaleX );
+	if( valW < minValW ) valW = minValW;
+
+	int maxLabelW = m_scSize.w - valW;
+	if( maxLabelW < 24 ) maxLabelW = 24;
+
+	if( szName && szName[0] )
+	{
+		UI_DrawString( font, m_scPos.x, labelY, maxLabelW, m_scChSize, szName, labelCol, m_scChSize, QM_LEFT, ETF_SHADOW | ETF_FORCECOL );
+	}
+
+	unsigned int valCol = isGrayed ? 0xFF6B7B90 : ( isFocused ? 0xFFF5A623 : 0xFF9FB0C7 );
+	UI_DrawString( uiStatic.hSmallFont, m_scPos.x + m_scSize.w - valW, labelY, valW, m_scChSize, valBuf,
+		valCol, valChH, QM_RIGHT, ETF_FORCECOL | ETF_NOSIZELIMIT );
 }
 
 void CMenuSlider::UpdateEditable()

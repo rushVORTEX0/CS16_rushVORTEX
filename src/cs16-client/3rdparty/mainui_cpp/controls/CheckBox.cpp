@@ -56,6 +56,9 @@ void CMenuCheckBox::VidInit( void )
 
 bool CMenuCheckBox::KeyUp( int key )
 {
+	if( iFlags & QMF_GRAYED )
+		return false;
+
 	const char	*sound = 0;
 
 	if( UI::Key::IsLeftMouse( key ) && FBitSet( iFlags, QMF_HASMOUSEFOCUS ))
@@ -80,6 +83,9 @@ bool CMenuCheckBox::KeyUp( int key )
 
 bool CMenuCheckBox::KeyDown( int key )
 {
+	if( iFlags & QMF_GRAYED )
+		return false;
+
 	const char	*sound = 0;
 
 	if( UI::Key::IsLeftMouse( key ) && FBitSet( iFlags, QMF_HASMOUSEFOCUS ))
@@ -113,9 +119,9 @@ void CMenuCheckBox::Draw( void )
 	const bool isFocused = ( this == m_pParent->ItemAtCursor() ) || ( iFlags & ( QMF_HASMOUSEFOCUS | QMF_HASKEYBOARDFOCUS ) );
 	const bool isGrayed = ( iFlags & QMF_GRAYED ) != 0;
 
-	unsigned int textCol = isGrayed ? 0xFF6B7B90 : ( isFocused ? 0xFFFFFFFF : 0xFFE0E8F2 );
-	unsigned int bgCol   = isGrayed ? 0x8010161F : 0xCC161F2D;
-	unsigned int bdrCol  = isGrayed ? 0xFF233042 : ( isFocused ? 0xFFF5A623 : ( bChecked ? 0xFFC4851C : 0xFF334763 ) );
+	unsigned int textCol = isGrayed ? 0xFF7B8CA3 : ( isFocused ? 0xFFFFFFFF : 0xFFE0E8F2 );
+	unsigned int bgCol   = isGrayed ? 0x99121924 : 0xCC161F2D;
+	unsigned int bdrCol  = isGrayed ? 0xFF334358 : ( isFocused ? 0xFFF5A623 : ( bChecked ? 0xFFC4851C : 0xFF334763 ) );
 
 	int baseDim = ( m_scSize.w < m_scSize.h ) ? m_scSize.w : m_scSize.h;
 	int boxSize = baseDim - (int)( 4 * uiStatic.scaleY );

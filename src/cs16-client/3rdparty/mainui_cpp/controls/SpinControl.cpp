@@ -51,6 +51,9 @@ void CMenuSpinControl::VidInit( void )
 
 bool CMenuSpinControl::KeyDown( int key )
 {
+	if( iFlags & QMF_GRAYED )
+		return false;
+
 	const char *sound = 0;
 
 	if( UI::Key::IsLeftArrow( key ) && !FBitSet( iFlags, QMF_MOUSEONLY ))
@@ -78,22 +81,25 @@ CMenuSpinControl::Key
 */
 bool CMenuSpinControl::KeyUp( int key )
 {
+	if( iFlags & QMF_GRAYED )
+		return false;
+
 	const char *sound = 0;
 	Size arrow;
 	Point left, right;
 
 	if( UI::Key::IsLeftMouse( key ) && FBitSet( iFlags, QMF_HASMOUSEFOCUS ))
 	{
-		// calculate size and position for the arrows
-		arrow.w = m_scSize.h + UI_OUTLINE_WIDTH * 2 * uiStatic.scaleX;
-		arrow.h = m_scSize.h + UI_OUTLINE_WIDTH * 2 * uiStatic.scaleY;
+		// Exact same arrow geometry as Draw()
+		arrow.w = m_scSize.h;
+		arrow.h = m_scSize.h;
+		if( arrow.w > m_scSize.w / 3 ) arrow.w = m_scSize.w / 3;
 
-		left.x = m_scPos.x + UI_OUTLINE_WIDTH * uiStatic.scaleX;
-		left.y = m_scPos.y - UI_OUTLINE_WIDTH * uiStatic.scaleY;
-		right.x = m_scPos.x + (m_scSize.w - arrow.w) - UI_OUTLINE_WIDTH * uiStatic.scaleX;
-		right.y = m_scPos.y - UI_OUTLINE_WIDTH * uiStatic.scaleY;
+		left.x = m_scPos.x;
+		left.y = m_scPos.y;
+		right.x = m_scPos.x + m_scSize.w - arrow.w;
+		right.y = m_scPos.y;
 
-		// now see if either left or right arrow has focus
 		if( UI_CursorInRect( left, arrow ))
 			sound = MoveLeft();
 		else if( UI_CursorInRect( right, arrow ))
@@ -120,103 +126,74 @@ CMenuSpinControl::Draw
 */
 void CMenuSpinControl::Draw( void )
 {
-	int	leftFocus, rightFocus;
-	Size arrow;
-	Point left, right;
-	Point scCenterPos;
-	Size scCenterBox;
+	const bool isGrayed = ( iFlags & QMF_GRAYED ) != 0;
+	const bool isFocused = !isGrayed && ( ( this == m_pParent->ItemAtCursor() ) || ( iFlags & ( QMF_HASMOUSEFOCUS | QMF_HASKEYBOARDFOCUS ) ) );
 	uint textflags = ( iFlags & QMF_DROPSHADOW ) ? ETF_SHADOW : 0;
 
 	if( szStatusText && iFlags & QMF_NOTIFY )
 	{
 		Point coord;
-
 		coord.x = m_scPos.x + m_scSize.w + 16 * uiStatic.scaleX;
 		coord.y = m_scPos.y + m_scSize.h / 2 - EngFuncs::ConsoleCharacterHeight() / 2;
 
-		int	r, g, b;
-
+		int r, g, b;
 		UnpackRGB( r, g, b, uiColorHelp );
 		EngFuncs::DrawSetTextColor( r, g, b );
 		EngFuncs::DrawConsoleString( coord, szStatusText );
 	}
 
-	int textHeight = m_scPos.y - (m_scChSize * 1.5f);
-	UI_DrawString( font, m_scPos.x - UI_OUTLINE_WIDTH, textHeight, m_scSize.w + UI_OUTLINE_WIDTH * 2, m_scChSize, szName, uiColorHelp, m_scChSize, QM_LEFT, textflags | ETF_FORCECOL | ETF_NOSIZELIMIT );
-
-	// calculate size and position for the arrows
-	arrow.w = m_scSize.h + UI_OUTLINE_WIDTH * 2;
-	arrow.h = m_scSize.h + UI_OUTLINE_WIDTH * 2;
-
-	left.x = m_scPos.x - UI_OUTLINE_WIDTH;
-	left.y = m_scPos.y - UI_OUTLINE_WIDTH;
-	right.x = m_scPos.x + (m_scSize.w - arrow.w) + UI_OUTLINE_WIDTH;
-	right.y = m_scPos.y - UI_OUTLINE_WIDTH;
-
-	scCenterPos.x = m_scPos.x + arrow.w;
-	scCenterPos.y = m_scPos.y;
-
-	scCenterBox.w = m_scSize.w - arrow.w * 2;
-	scCenterBox.h = m_scSize.h;
-
-
-	if( m_szBackground )
+	// Clean label above control matching Slider & Field spacing
+	if( szName && szName[0] )
 	{
-		UI_DrawPic( scCenterPos, scCenterBox, uiColorWhite, m_szBackground );
-	}
-	else
-	{
-		// draw the background
-		UI_FillRect( scCenterPos, scCenterBox, uiColorBlack );
-
-		// draw the rectangle
-		UI_DrawRectangle( scCenterPos, scCenterBox, uiInputFgColor );
+		int labelY = m_scPos.y - (int)( m_scChSize * 1.15f );
+		unsigned int labelCol = isGrayed ? 0xFF7B8CA3 : ( isFocused ? 0xFFFFFFFF : 0xFFD4DFEE );
+		UI_DrawString( font, m_scPos.x, labelY, m_scSize.w, m_scChSize, szName, labelCol, m_scChSize, QM_LEFT, textflags | ETF_FORCECOL );
 	}
 
-	if( iFlags & QMF_GRAYED )
-	{
-		UI::Scissor::PushScissor( scCenterPos, scCenterBox );
-		UI_DrawString( font, scCenterPos, scCenterBox, m_szDisplay, uiColorDkGrey, m_scChSize, eTextAlignment, textflags | ETF_FORCECOL );
-		UI::Scissor::PopScissor();
-		UI_DrawPic( left, arrow, uiColorDkGrey, m_szLeftArrow );
-		UI_DrawPic( right, arrow, uiColorDkGrey, m_szRightArrow );
-		return; // grayed
-	}
+	// Unified vector arrow & center geometry (matches KeyUp exactly)
+	Size arrow;
+	arrow.w = m_scSize.h;
+	arrow.h = m_scSize.h;
+	if( arrow.w > m_scSize.w / 3 ) arrow.w = m_scSize.w / 3;
 
-	if(this != m_pParent->ItemAtCursor())
-	{
-		UI::Scissor::PushScissor( scCenterPos, scCenterBox );
-		UI_DrawString( font, scCenterPos, scCenterBox, m_szDisplay, colorBase, m_scChSize, eTextAlignment, textflags );
-		UI::Scissor::PopScissor();
-		UI_DrawPic(left, arrow, colorBase, m_szLeftArrow);
-		UI_DrawPic(right, arrow, colorBase, m_szRightArrow);
-		return;		// No focus
-	}
+	Point left( m_scPos.x, m_scPos.y );
+	Point right( m_scPos.x + m_scSize.w - arrow.w, m_scPos.y );
+	Point scCenterPos( m_scPos.x + arrow.w, m_scPos.y );
+	Size  scCenterBox( m_scSize.w - arrow.w * 2, m_scSize.h );
+	if( scCenterBox.w < 1 ) scCenterBox.w = 1;
 
-	// see which arrow has the mouse focus
-	leftFocus = UI_CursorInRect( left, arrow );
-	rightFocus = UI_CursorInRect( right, arrow );
+	bool leftHover  = !isGrayed && UI_CursorInRect( left, arrow );
+	bool rightHover = !isGrayed && UI_CursorInRect( right, arrow );
 
-	if( eFocusAnimation == QM_HIGHLIGHTIFFOCUS )
-	{
-		UI::Scissor::PushScissor( scCenterPos, scCenterBox );
-		UI_DrawString( font, scCenterPos, scCenterBox, m_szDisplay, colorFocus, m_scChSize, eTextAlignment, textflags );
-		UI::Scissor::PopScissor();
-		UI_DrawPic( left, arrow, colorBase, (leftFocus) ? m_szLeftArrowFocus : m_szLeftArrow );
-		UI_DrawPic( right, arrow, colorBase, (rightFocus) ? m_szRightArrowFocus : m_szRightArrow );
-	}
-	else if( eFocusAnimation == QM_PULSEIFFOCUS )
-	{
-		int	color;
+	unsigned int bgCol      = isGrayed ? 0x8010161F : ( isFocused ? 0xE6182233 : 0xCC131B28 );
+	unsigned int borderCol  = isGrayed ? 0xFF283446 : ( isFocused ? 0xFFF5A623 : 0xFF2B3A50 );
+	unsigned int valCol     = isGrayed ? 0xFF6B7B90 : ( isFocused ? 0xFFFFFFFF : 0xFFE6EDF5 );
+	unsigned int lBtnBg     = isGrayed ? 0x8010161F : ( leftHover  ? 0xE62E2414 : 0xCC1A2536 );
+	unsigned int rBtnBg     = isGrayed ? 0x8010161F : ( rightHover ? 0xE62E2414 : 0xCC1A2536 );
+	unsigned int lArrowCol  = isGrayed ? 0xFF55667C : ( leftHover  ? 0xFFF5A623 : ( isFocused ? 0xFFE6EDF5 : 0xFF9FB0C7 ) );
+	unsigned int rArrowCol  = isGrayed ? 0xFF55667C : ( rightHover ? 0xFFF5A623 : ( isFocused ? 0xFFE6EDF5 : 0xFF9FB0C7 ) );
 
-		color = PackAlpha( colorBase, 255 * (0.5f + 0.5f * sin( (float)uiStatic.realTime / UI_PULSE_DIVISOR )));
+	// Center box
+	UI_FillRect( scCenterPos, scCenterBox, bgCol );
+	// Left & right arrow buttons
+	UI_FillRect( left, arrow, lBtnBg );
+	UI_FillRect( right, arrow, rBtnBg );
 
-		UI::Scissor::PushScissor( scCenterPos, scCenterBox );
-		UI_DrawString( font, scCenterPos, scCenterBox, m_szDisplay, color, m_scChSize, eTextAlignment, textflags );
-		UI::Scissor::PopScissor();
-		UI_DrawPic( left, arrow, (leftFocus) ? color : (int)colorBase, (leftFocus) ? m_szLeftArrowFocus : m_szLeftArrow );
-		UI_DrawPic( right, arrow, (rightFocus) ? color : (int)colorBase, (rightFocus) ? m_szRightArrowFocus : m_szRightArrow );
-	}
+	// Subtle dividers between arrows and center box
+	UI_FillRect( scCenterPos.x, m_scPos.y, 1, m_scSize.h, borderCol );
+	UI_FillRect( right.x, m_scPos.y, 1, m_scSize.h, borderCol );
+
+	// Outer border
+	UI_DrawRectangleExt( m_scPos, m_scSize, borderCol, 1 );
+
+	// Arrow glyphs
+	UI_DrawString( uiStatic.hBoldFont, left, arrow, "<", lArrowCol, m_scChSize, QM_CENTER, ETF_FORCECOL );
+	UI_DrawString( uiStatic.hBoldFont, right, arrow, ">", rArrowCol, m_scChSize, QM_CENTER, ETF_FORCECOL );
+
+	// Center value text (clipped inside center box)
+	UI::Scissor::PushScissor( scCenterPos, scCenterBox );
+	UI_DrawString( isFocused ? uiStatic.hBoldFont : font, scCenterPos, scCenterBox, m_szDisplay, valCol, m_scChSize, eTextAlignment, textflags | ETF_FORCECOL );
+	UI::Scissor::PopScissor();
 }
 
 const char *CMenuSpinControl::MoveLeft()

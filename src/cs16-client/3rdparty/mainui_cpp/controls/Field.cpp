@@ -56,10 +56,11 @@ void CMenuField::VidInit( void )
 {
 	BaseClass::VidInit();
 
+	iRealWidth = m_scSize.w - UI_OUTLINE_WIDTH * 2;
+	if( iRealWidth < 8 ) iRealWidth = 8;
+
 	iCursor = strlen( szBuffer );
 	iScroll = g_FontMgr->CutText( font, szBuffer, m_scChSize, iRealWidth, true );
-
-	iRealWidth = m_scSize.w - UI_OUTLINE_WIDTH * 2;
 }
 
 /*
@@ -463,31 +464,37 @@ void CMenuField::Draw( void )
 	cursor = ( iCursor - prestep );
 	if( cursor < 0 ) cursor = 0;
 
+	const bool isGrayed = ( iFlags & QMF_GRAYED ) != 0;
+	const bool isFocused = !isGrayed && ( this == m_pParent->ItemAtCursor() );
+
 	if( szBackground )
 	{
 		UI_DrawPic( newPos, m_scSize, uiColorWhite, szBackground );
 	}
 	else
 	{
-		// draw the background
-		UI_FillRect( newPos, m_scSize, uiInputBgColor );
-
-		// draw the rectangle
-		UI_DrawRectangle( newPos, m_scSize, uiInputFgColor );
+		unsigned int bgCol  = isGrayed ? 0x8010161F : ( isFocused ? 0xEB1A2536 : 0xCC131B28 );
+		unsigned int bdrCol = isGrayed ? 0xFF283446 : ( isFocused ? 0xFFF5A623 : 0xFF2B3A50 );
+		UI_FillRect( newPos, m_scSize, bgCol );
+		UI_DrawRectangleExt( newPos, m_scSize, bdrCol, 1 );
 	}
 
-	textHeight = y - (m_scChSize * 1.5f);
-	UI_DrawString( font, m_scPos.x, textHeight, m_scSize.w, m_scChSize, szName, uiColorHelp, m_scChSize, QM_LEFT, textflags | ETF_FORCECOL );
-
-	if( iFlags & QMF_GRAYED )
+	if( szName && szName[0] )
 	{
-		UI_DrawString( font, newPos, m_scSize, text, uiColorDkGrey, m_scChSize, eTextAlignment, textflags | ETF_FORCECOL );
+		textHeight = (int)( y - ( m_scChSize * 1.15f ) );
+		unsigned int labelCol = isGrayed ? 0xFF7B8CA3 : ( isFocused ? 0xFFFFFFFF : 0xFFD4DFEE );
+		UI_DrawString( font, m_scPos.x, textHeight, m_scSize.w, m_scChSize, szName, labelCol, m_scChSize, QM_LEFT, ( ( iFlags & QMF_DROPSHADOW ) ? ETF_SHADOW : 0 ) | ETF_FORCECOL );
+	}
+
+	if( isGrayed )
+	{
+		UI_DrawString( font, newPos, m_scSize, text, 0xFF6B7B90, m_scChSize, eTextAlignment, textflags | ETF_FORCECOL );
 		return; // grayed
 	}
 
-	if(this != m_pParent->ItemAtCursor())
+	if( !isFocused )
 	{
-		UI_DrawString( font, newPos, m_scSize, text, colorBase, m_scChSize, eTextAlignment, textflags );
+		UI_DrawString( font, newPos, m_scSize, text, 0xFFE6EDF5, m_scChSize, eTextAlignment, textflags | ETF_FORCECOL );
 		return; // no focus
 	}
 
