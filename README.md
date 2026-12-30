@@ -1,54 +1,61 @@
 <div align="center">
 
-# 🎯 CS16_rushVORTEX
+<a href="https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest">
+  <img src="docs/images/banner.jpg" alt="CS16_rushVORTEX — Counter-Strike 1.6 Enhanced Edition" width="100%" />
+</a>
 
-**Custom Counter-Strike 1.6 Engine, Tactical HUD, In-Game Skin Changer & Procedural Asset Pipeline built on Xash3D FWGS**
+<br/><br/>
+
+[![Download Release](https://img.shields.io/badge/⬇️%20DOWNLOAD%20v1.0.4-Windows%20x64%20(197%20MB)-059669?style=for-the-badge)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
+[![GitHub Downloads](https://img.shields.io/github/downloads/rushVORTEX0/CS16_rushVORTEX/total?style=for-the-badge&color=F5A623&label=Downloads)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/rushVORTEX0/CS16_rushVORTEX?style=for-the-badge&color=38BDF8)](https://github.com/rushVORTEX0/CS16_rushVORTEX/stargazers)
 
 ![C++](https://img.shields.io/badge/C%2B%2B-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
 ![C#](https://img.shields.io/badge/C%23-239120?style=for-the-badge&logo=csharp&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![CMake](https://img.shields.io/badge/CMake-064F8C?style=for-the-badge&logo=cmake&logoColor=white)
 ![Engine](https://img.shields.io/badge/Engine-Xash3D%20FWGS-0F172A?style=for-the-badge)
 
-[![Download Release](https://img.shields.io/badge/Download-v1.0.4%20Windows%20(197%20MB)-059669?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
-
-*Developed by [@rushVORTEX0](https://github.com/rushVORTEX0) from Türkiye 🇹🇷*
+*Built by [@rushVORTEX0](https://github.com/rushVORTEX0) from Türkiye 🇹🇷*
 
 </div>
 
 ---
 
-## ✨ Overview
+## ✨ Visual Overview
 
-**CS16_rushVORTEX** is a custom Counter-Strike 1.6 client & modding suite built on top of **Xash3D FWGS** (`cs16-client`). It modernizes the classic CS 1.6 experience with a redesigned tactical HUD, an integrated in-game skin changer and UI menu system, a native Win32 C++ proxy hook, and an automated Python/C++ asset generation pipeline.
+<div align="center">
+  <img src="docs/images/features_showcase.jpg" alt="CS16_rushVORTEX Core Features" width="100%" />
+</div>
+
+---
+
+## ⬇️ Quick Play (English) / Hızlı Başlangıç (🇹🇷 Türkçe)
+
+| 🇬🇧 English | 🇹🇷 Türkçe |
+| :--- | :--- |
+| 1. Download **`CS16_rushVORTEX-v1.0.4-win64.7z`** (~197 MB) from [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest). | 1. [**Son Sürüm**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest) sayfasından **`CS16_rushVORTEX-v1.0.4-win64.7z`** (~197 MB) dosyasını indirin. |
+| 2. Extract to any folder (Windows 11 Explorer, 7-Zip, or WinRAR). | 2. Windows 11 Dosya Gezgini, 7-Zip veya WinRAR ile bir klasöre çıkarın. |
+| 3. Double-click **`CS16_rushVORTEX.exe`** to open the Launcher & play! | 3. **`CS16_rushVORTEX.exe`** dosyasına çift tıklayıp Launcher'dan **PLAY CS 1.6** butonuna basın! |
+| 4. Press **`H`** or **`INS`** anytime in-game for the **Quick Command Menu**. | 4. Oyun içinde istediğiniz zaman **`H`** veya **`INS`** tuşuna basıp **Hızlı Komut Menüsü**nü açın. |
 
 ---
 
 ## 🚀 Key Features
 
-- **🎨 In-Game Skin Changer & Custom UI Menus**
-  - Custom client-side skin system (`cl_dll/skin_changer.cpp`, `cl_dll/skin_changer.h`) integrated with `StudioModelRenderer.cpp`.
-  - Dedicated **Skin Changer** (`menus/SkinChanger.cpp`) and **Gameplay** (`menus/Gameplay.cpp`) menus inside `mainui_cpp`, alongside customized crosshair, main menu, and UI controls.
-- **🖥️ Modern Tactical HUD**
-  - Custom `tactical_hud.cpp` / `tactical_hud.h` overhaul plus enhanced radar, scoreboard, sniper scope, health, armor, ammo, money, timer, and death feed modules.
+- **🖥️ Modern Dark-Tactical Desktop Launcher (`CS16_rushVORTEX.exe`)**
+  - Pick **Resolution**, **Fullscreen / Windowed**, **Low-PC Ultra FPS Mode**, **Live Perf Overlay**, and **High CPU Priority** before launching.
+  - 1-click **LAN Server** launcher, built-in **Recorded Demos (Replay Manager)**, and **Automatic GitHub Update Checker**.
+- **🎨 3D In-Game Skin, Knife, Glove & Skybox Changer**
+  - Interactive drag-to-rotate 3D preview (`menus/SkinChanger.cpp`, `cl_dll/skin_changer.cpp`) with procedural Python/C++ skin, knife, glove, and skybox generators.
+- **📊 Modern CS2-Style Tactical HUD & Live Perf Overlay**
+  - Clean vector HUD (`cl_dll/tactical_hud.cpp`), redesigned scoreboard, crosshair studio with live preview, and toggleable color-coded **FPS | Frame Time (ms) | PING** overlay (`cl_perf_overlay`).
+- **⚡ Zero Input Lag & Low-PC Optimization**
+  - Pre-tuned `autoexec.cfg`, `config.cfg`, and `opengl.cfg` (`gl_vsync 0`, `fps_max 300`, `gl_check_errors 0`, `gl_vbo 1`, `ex_interp 0.01`, `m_rawinput 1`, `m_filter 0`, `room_off 1`) + toggleable **Low-PC Ultra FPS Mode**.
+- **🎮 2-Tab In-Game Quick Command Menu (`H` / `INS`)**
+  - **Tab 1 (`BOTS & MATCH`):** Full ZBot controls (`+1 T/CT`, `+4`, `5v5`, `Kick`, `Kill`, `Freeze`, `Knives Only`, Difficulty), match rules, `Unlock Teams (1v10)`, `Low-PC Ultra FPS Mode`, `Live Perf Overlay`, and 1-click map switcher.
+  - **Tab 2 (`PRACTICE / BHOP / FUN`):** **Auto-Bhop & Surf (`sv_airaccelerate 100`)**, **Low Gravity (`200`)**, **Noclip**, **God Mode**, **FFA Deathmatch**, **Infinite Ammo/Grenades**, **Clutch Focus Mode**, **MVP Round-Win Sound Kits**, and **0-FPS-Lag Demo Recording**.
 - **⚙️ Native C++ Proxy Module (`src/hasar_proxy`)**
-  - Custom Win32 DLL proxy (`hasar_proxy.cpp`, `hasar_proxy.def`, `exports.inc`) for intercepting and extending gameplay & damage mechanics.
-- **🧪 Procedural Asset Generation Pipeline (`src/tools`)**
-  - Automated **Python** and **C++** generators for custom weapon skins (including Valorant-inspired finishes), knives, gloves, skyboxes, UI assets, and audio:
-    - `generate_skins.py` / `generate_valorant_skins.cpp`
-    - `generate_knives.py` / `generate_gloves.py`
-    - `generate_skyboxes.cpp` / `generate_ui_assets.py` / `generate_sounds.py`
-- **🚀 Native Windows EXE Launchers (`src/launcher`)**
-  - **`CS16_rushVORTEX.exe`** — Native C# Windows executable with embedded icon that launches the game directly with no console window flash.
-  - **`CS16_rushVORTEX_Server.exe`** — One-click dedicated LAN server launcher (16 players, `de_dust2`, port `27015`).
-
----
-
-## ⬇️ Quick Play (Windows)
-
-1. Download **`CS16_rushVORTEX-v1.0.4-win64.7z`** (~197 MB) from the [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest).
-2. Extract the archive to any folder (Windows 11 Explorer, 7-Zip, or WinRAR).
-3. Double-click **`CS16_rushVORTEX.exe`** to open the modern Launcher UI (press **`H`** or **`INS`** in-game for the Quick Command Menu!).
+  - Custom Win32 DLL proxy (`hasar_proxy.cpp`) extending gameplay & damage feedback.
 
 ---
 
@@ -56,40 +63,25 @@
 
 ```text
 CS16_rushVORTEX/
+├── docs/images/                 # Promotional banner & feature showcase visuals
 ├── src/
 │   ├── cs16-client/             # Custom Xash3D FWGS CS 1.6 client & mainui_cpp
-│   │   ├── cl_dll/              # Tactical HUD, Skin Changer & client rendering hooks
-│   │   └── 3rdparty/mainui_cpp/ # Custom UI menus (SkinChanger, Gameplay, Crosshair)
+│   │   ├── cl_dll/              # Tactical HUD, Perf Overlay, Skin Changer & hooks
+│   │   └── 3rdparty/mainui_cpp/ # Overhauled vector UI, CommandMenu, SkinChanger, Crosshair
 │   ├── hasar_proxy/             # Native C++ Win32 DLL proxy module
-│   ├── launcher/                # Native C# Windows EXE launchers (Game & LAN Server)
+│   ├── launcher/                # Modern C# Desktop Launcher UI + Update Checker + Demo Manager
 │   └── tools/                   # Python & C++ procedural skin/knife/glove/skybox/audio generators
 ```
 
 ---
 
-## 🛠️ Building & Running
+## 🛠️ Building From Source
 
-> **Note:** Proprietary Counter-Strike 1.6 / Half-Life game assets (`cstrike/` and `valve/`) and compiled engine binaries (`xash3d.exe`, `.dll`, `.pdb`) are excluded from this repository. You must provide your own legal copy of the game assets and Xash3D FWGS runtime binaries.
-
-### 1. Build `cs16-client`
 ```bash
 cd src/cs16-client
-mkdir build && cd build
-cmake ..
-cmake --build . --config Release
+cmake -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SERVER=OFF -DBUILD_EXTRAS=OFF -DBUILD_MAINUI=ON -DBUILD_CLIENT=ON -S . -B build
+cmake --build build --target menu client
 ```
-
-### 2. Run Procedural Asset Generators (Optional)
-```bash
-python src/tools/generate_skins.py
-python src/tools/generate_knives.py
-python src/tools/generate_gloves.py
-```
-
-### 3. Launch
-Place the compiled binaries alongside your `cstrike/` and `valve/` directories and run:
-- **`CS16_rushVORTEX.exe`** to start the game
-- **`CS16_rushVORTEX_Server.exe`** to host a local LAN server
 
 ---
 
