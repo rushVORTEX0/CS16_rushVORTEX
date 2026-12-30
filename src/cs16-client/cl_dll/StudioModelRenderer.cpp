@@ -750,17 +750,48 @@ void CStudioModelRenderer::StudioSetupBones(void)
 				break;
 			case KNIFE_BUTTERFLY:
 			{
-				// Clean CS2 Z-axis butterfly roll + dual-handle fan (no cartwheeling through arm!)
-				k38px = 0.0f; k38py = 0.0f; k38pz = 2.40f;
-				k38tz = 1.30f * sinf( u * (float)M_PI );
-				float fan = 0.0f;
-				if ( u < 0.25f )      fan = 135.0f * smoothStep( u / 0.25f );
-				else if ( u < 0.60f ) fan = 135.0f - 25.0f * sinf( ( u - 0.25f ) / 0.35f * (float)M_PI );
-				else if ( u < 0.82f ) fan = 135.0f * ( 0.85f + 0.15f * sinf( ( u - 0.60f ) / 0.22f * (float)M_PI ) );
-				else                  fan = 115.0f * ( 1.0f - smoothStep( ( u - 0.82f ) / 0.18f ) );
-				k39rx =  fan;
-				k40rx = -fan;
-				k38rz = 360.0f * smoothStep( bound( 0.0f, ( u - 0.14f ) / 0.70f, 1.0f ) );
+				// Authentic CS2 4-phase Butterfly Knife flip:
+				// 0.00-0.20: Explosive Y-fan whip open
+				// 0.20-0.58: Alternating balisong rollover twirl
+				// 0.58-0.84: Dramatic open-Y showcase tilt (showing glowing blade + split handles)
+				// 0.84-1.00: Crisp snap-shut with recoil bounce
+				k38px = 0.0f; k38py = 0.0f; k38pz = 2.60f;
+				k38tz = 1.45f * sinf( u * (float)M_PI );
+				if ( u < 0.20f )
+				{
+					float t = smoothStep( u / 0.20f );
+					k39rx =  148.0f * t;
+					k40rx = -152.0f * t;
+					k38rz =  -24.0f * t;
+					k38rx =   12.0f * t;
+				}
+				else if ( u < 0.58f )
+				{
+					float t = ( u - 0.20f ) / 0.38f;
+					float wave = sinf( t * 2.0f * (float)M_PI );
+					k39rx =  138.0f + 22.0f * wave;
+					k40rx = -138.0f + 22.0f * wave;
+					k38rz =  -24.0f + 360.0f * smoothStep( t );
+					k38rx =   12.0f + 14.0f * sinf( t * (float)M_PI );
+				}
+				else if ( u < 0.84f )
+				{
+					float t = ( u - 0.58f ) / 0.26f;
+					float breathe = sinf( t * (float)M_PI );
+					k39rx =  134.0f + 12.0f * breathe;
+					k40rx = -134.0f - 12.0f * breathe;
+					k38rz =  -24.0f - 8.0f * breathe;
+					k38rx =   14.0f + 6.0f * breathe;
+				}
+				else
+				{
+					float t = smoothStep( ( u - 0.84f ) / 0.16f );
+					float snap = 1.0f - t;
+					k39rx =  134.0f * snap;
+					k40rx = -134.0f * snap;
+					k38rz =  -24.0f * snap;
+					k38rx =   14.0f * snap - 4.0f * sinf( t * (float)M_PI );
+				}
 				break;
 			}
 			case KNIFE_M9:
@@ -803,13 +834,17 @@ void CStudioModelRenderer::StudioSetupBones(void)
 				break;
 			case KNIFE_BUTTERFLY:
 			{
+				// Fast CS2 balisong draw whip-open & snap lock
 				float u = drawElapsed / 0.72f;
-				float close = smoothStep( u );
-				k38px = 0.0f; k38py = 0.0f; k38pz = 2.40f;
-				k38tz = 1.20f * sinf( u * (float)M_PI );
-				k39rx =  165.0f * ( 1.0f - close );
-				k40rx = -165.0f * ( 1.0f - close );
-				k38rz = 180.0f * ( 1.0f - easeOutCubic( u ) );
+				float close = easeOutCubic( u );
+				k38px = 0.0f; k38py = 0.0f; k38pz = 2.60f;
+				k38tz = 1.35f * sinf( u * (float)M_PI );
+				float whip = ( u < 0.45f ) ? ( 172.0f - 22.0f * smoothStep( u / 0.45f ) )
+				                           : ( 150.0f * ( 1.0f - smoothStep( ( u - 0.45f ) / 0.55f ) ) );
+				k39rx =  whip;
+				k40rx = -whip;
+				k38rz =  200.0f * ( 1.0f - close );
+				k38rx =   14.0f * sinf( u * (float)M_PI );
 				break;
 			}
 			case KNIFE_M9:
@@ -859,6 +894,14 @@ void CStudioModelRenderer::StudioSetupBones(void)
 				}
 				break;
 			}
+		}
+		else if ( customKnifeType == KNIFE_BUTTERFLY )
+		{
+			// Subtle live balisong handle micro-play while holding/moving
+			bApplyKnifeAnim = true;
+			float sway = sinf( (float)m_clTime * 2.6f );
+			k39rx =  3.2f + 2.2f * sway;
+			k40rx = -3.2f - 2.2f * sway;
 		}
 	}
 

@@ -29,7 +29,7 @@ DONOR_MDL = os.path.join(MODELS_DIR, "v_knife.mdl")
 SKINS_DIR = os.path.join(MODELS_DIR, "skins")
 SCRATCH_DIR = r"C:\Users\yufdm\.gemini\antigravity\brain\f6d477ae-554c-4900-99c0-c92ebea796bf\scratch"
 
-TEX_W = 256
+TEX_W = 512
 TEX_H = 256
 
 
@@ -308,32 +308,37 @@ def build_butterfly():
     piv_b = (0.0, -0.44, 3.35)  # Bite handle pivot (-Y side)
     mb = MeshBuilder(bone_pivots={39: piv_a, 40: piv_b})
 
-    # Blade tang & pivot collar (bone 38)
-    mb.add_box(-0.24, 0.24, -0.78, 0.78, 3.05, 3.70, bone=38, uv_mode="trim")
-    # Sleek recurve balisong blade (bone 38, Z = 3.65..11.65)
+    # Machined blade tang & dual pivot horns (bone 38)
+    mb.add_box(-0.24, 0.24, -0.86, 0.86, 3.00, 3.72, bone=38, uv_mode="trim")
+    # 12-segment sleek CS2 Butterfly recurve/kukri blade (bone 38, Z = 3.68..12.10)
     spine_pts = [
-        (0.56, 3.65), (0.62, 5.20), (0.58, 7.10), (0.48, 8.95), (0.28, 10.45), (-0.18, 11.70)
+        (0.58, 3.68), (0.66, 4.45), (0.72, 5.30), (0.68, 6.20),
+        (0.62, 7.15), (0.56, 8.10), (0.48, 9.00), (0.36, 9.85),
+        (0.20, 10.65), (0.00, 11.40), (-0.22, 12.10)
     ]
     edge_pts = [
-        (-0.56, 3.65), (-0.42, 5.10), (-0.68, 7.05), (-0.62, 9.05), (-0.36, 10.55), (-0.18, 11.70)
+        (-0.56, 3.68), (-0.44, 4.45), (-0.48, 5.30), (-0.64, 6.20),
+        (-0.76, 7.15), (-0.74, 8.10), (-0.66, 9.00), (-0.54, 9.85),
+        (-0.42, 10.65), (-0.30, 11.40), (-0.22, 12.10)
     ]
-    ht = [0.19, 0.19, 0.18, 0.16, 0.11, 0.02]
+    ht = [0.20, 0.20, 0.19, 0.19, 0.18, 0.17, 0.15, 0.13, 0.10, 0.06, 0.015]
     mb.add_extruded_blade_profile(spine_pts, edge_pts, ht, bone=38, uv_mode="blade", sharp_edge=True)
-    # Pivot pin cylinders
-    mb.add_box(-0.32, 0.32, 0.32, 0.56, 3.23, 3.47, bone=38, uv_mode="trim")
-    mb.add_box(-0.32, 0.32, -0.56, -0.32, 3.23, 3.47, bone=38, uv_mode="trim")
 
-    # Safe Handle (bone 39, articulated around piv_a!)
-    s_outer = [(0.74, 3.35), (0.80, 1.85), (0.72, 0.25), (0.58, -1.35), (0.42, -2.15)]
-    s_inner = [(0.14, 3.35), (0.16, 1.85), (0.14, 0.25), (0.10, -1.35), (0.04, -2.15)]
-    mb.add_extruded_strip(s_outer, s_inner, 0.30, bone=39, uv_mode="handle")
-    mb.add_box(-0.34, 0.34, 0.12, 0.78, -2.25, -1.65, bone=39, uv_mode="trim")
+    # Machined pivot screw heads
+    mb.add_box(-0.34, 0.34, 0.30, 0.58, 3.21, 3.49, bone=38, uv_mode="trim")
+    mb.add_box(-0.34, 0.34, -0.58, -0.30, 3.21, 3.49, bone=38, uv_mode="trim")
 
-    # Bite Handle (bone 40, articulated around piv_b!)
-    b_outer = [(-0.74, 3.35), (-0.80, 1.85), (-0.72, 0.25), (-0.58, -1.35), (-0.42, -2.15)]
-    b_inner = [(-0.14, 3.35), (-0.16, 1.85), (-0.14, 0.25), (-0.10, -1.35), (-0.04, -2.15)]
-    mb.add_extruded_strip(b_outer, b_inner, 0.30, bone=40, uv_mode="handle")
-    mb.add_box(-0.34, 0.34, -0.78, -0.12, -2.25, -1.65, bone=40, uv_mode="trim")
+    # Safe Handle (bone 39, curved ergonomic balisong channel + tail latch)
+    s_outer = [(0.74, 3.40), (0.86, 2.35), (0.84, 1.15), (0.76, -0.10), (0.64, -1.25), (0.48, -2.25)]
+    s_inner = [(0.16, 3.40), (0.20, 2.35), (0.18, 1.15), (0.14, -0.10), (0.10, -1.25), (0.04, -2.25)]
+    mb.add_extruded_strip(s_outer, s_inner, 0.31, bone=39, uv_mode="handle")
+    mb.add_box(-0.35, 0.35, 0.12, 0.78, -2.35, -1.75, bone=39, uv_mode="trim")
+
+    # Bite Handle (bone 40, curved ergonomic balisong channel + tail cap)
+    b_outer = [(-0.74, 3.40), (-0.86, 2.35), (-0.84, 1.15), (-0.76, -0.10), (-0.64, -1.25), (-0.48, -2.25)]
+    b_inner = [(-0.16, 3.40), (-0.20, 2.35), (-0.18, 1.15), (-0.14, -0.10), (-0.10, -1.25), (-0.04, -2.25)]
+    mb.add_extruded_strip(b_outer, b_inner, 0.31, bone=40, uv_mode="handle")
+    mb.add_box(-0.35, 0.35, -0.78, -0.12, -2.35, -1.75, bone=40, uv_mode="trim")
 
     return mb, {39: piv_a, 40: piv_b}
 
@@ -514,25 +519,140 @@ KNIFE_BUILDERS = {
 # --- Procedural 256x256 Metallic Knife Luma + Factory Default Finish ---
 
 def build_knife_base_luma():
+    """High-detail 512x256 PBR-baked metallic knife luma map:
+    - v < 0.50: Hollow-grind bevel, mirror razor edge, anisotropic brushed steel & fuller groove
+    - 0.50..0.84: Carbon-fiber tactical handle with machined rivets
+    - v >= 0.84: Machined gunmetal titanium bolster/ring/pivot trim
+    """
     lumas = [0.5] * (TEX_W * TEX_H)
     for y in range(TEX_H):
         v = y / (TEX_H - 1)
         for x in range(TEX_W):
             u = x / (TEX_W - 1)
             if v < 0.50:
-                # Brushed satin steel blade with bright bevel highlight
-                bevel = 1.0 - abs(v - 0.24) * 2.2
-                brush = 0.07 * math.sin(u * 42.0 + v * 12.0) + 0.04 * math.sin(y * 1.3)
-                hamon = 0.08 * math.sin(u * 18.0 + 1.2 * math.sin(v * 20.0))
-                lumas[y * TEX_W + x] = gs.clamp(0.42 + 0.36 * bevel + brush + hamon)
+                # Mirror-polished razor cutting edge along v < 0.08
+                edge_glint = max(0.0, 1.0 - v / 0.08) * 0.38
+                # Recessed hollow-grind fuller groove along v = 0.26..0.34
+                fuller = -0.22 * math.exp(-((v - 0.30) / 0.045) ** 2) * (1.0 if 0.08 < u < 0.82 else 0.0)
+                # Primary bevel ridge highlight
+                ridge = 0.24 * math.exp(-((v - 0.16) / 0.09) ** 2)
+                # Fine anisotropic brushed steel grain
+                brush = 0.055 * math.sin(u * 95.0 + v * 16.0) + 0.03 * math.sin(y * 1.9)
+                # Subtle specular sweep along blade length
+                sheen = 0.12 * math.sin(u * 6.5 + v * 4.0)
+                lumas[y * TEX_W + x] = gs.clamp(0.44 + edge_glint + ridge + fuller + brush + sheen)
             elif v < 0.84:
-                # Textured tactical grip
-                knurl = 0.10 * (((x // 4 + y // 4) & 1) - 0.5)
-                lumas[y * TEX_W + x] = gs.clamp(0.32 + 0.22 * (1.0 - abs(v - 0.68) * 3.0) + knurl)
+                # Diagonal carbon-fiber weave on handles
+                weave = 0.09 * ((((x // 3) + (y // 3)) & 1) - 0.5) + 0.05 * ((((x // 6) - (y // 6)) & 1) - 0.5)
+                contour = 0.22 * (1.0 - abs(v - 0.67) * 3.2)
+                lumas[y * TEX_W + x] = gs.clamp(0.28 + contour + weave)
             else:
-                # Machined dark titanium ring/guard trim
-                lumas[y * TEX_W + x] = gs.clamp(0.55 + 0.22 * math.sin(u * 24.0))
+                # Brushed titanium pivot/guard/ring trim
+                lumas[y * TEX_W + x] = gs.clamp(0.50 + 0.26 * math.sin(u * 32.0 + v * 8.0))
     return lumas
+
+
+KNIFE_HANDLE_ACCENTS = {
+    "doppler_emerald":     "#76FF03",
+    "gamma_doppler":       "#00FFA6",
+    "doppler_sapphire":    "#00D4FF",
+    "doppler_ruby":        "#FF2244",
+    "doppler_black_pearl": "#9D4EDD",
+    "fade":                "#FFB703",
+    "marble_fade":         "#FF4D6D",
+    "tiger_tooth":         "#FFC300",
+    "lore":                "#F5C542",
+    "slaughter":           "#E63946",
+    "crimson_web":         "#D90429",
+    "case_hardened":       "#38BDF8",
+    "autotronic":          "#FF2A3C",
+    "ultraviolet":         "#8B5CF6",
+    "damascus_steel":      "#CBD5E1",
+    "blue_steel":          "#64748B",
+    "gold_arabesque":      "#FFD166",
+    "printstream":         "#E2E8F0",
+    "asiimov":             "#FF6B1A",
+    "hyper_beast":         "#FF2E93",
+    "neo_noir":            "#EC4899",
+    "blaze":               "#FF7B00",
+    "carbon_stealth":      "#F5A623",
+    "whiteout":            "#E2E8F0",
+}
+
+
+def build_pro_knife_finish(sname, sfn, lumas):
+    """Compose a realistic multi-material 512x256 CS2 knife texture:
+    - Blade (v < 0.50): 160-color high-contrast metallic skin finish
+    - Handles (0.50..0.84): Matte carbon-black titanium + glowing neon inlay stripe!
+    - Trim (v >= 0.84): Brushed dark gunmetal steel
+    """
+    raw_px, raw_pal = sfn(TEX_W, TEX_H, lumas)
+
+    # Extract 160 blade colors by uniform quantization of the finish's 256-color palette
+    # Map original palette indices 0..255 -> 0..159 cleanly
+    blade_pal = []
+    for i in range(160):
+        src_i = min(255, int(round(i * 255.0 / 159.0)))
+        r = raw_pal[src_i * 3]
+        g = raw_pal[src_i * 3 + 1]
+        b = raw_pal[src_i * 3 + 2]
+        blade_pal.append((r, g, b))
+
+    # 48 matte carbon-black handle colors (indices 160..207)
+    carbon_lo = gs.hex_rgb("#0B0E14")
+    carbon_hi = gs.hex_rgb("#2C3545")
+    handle_pal = []
+    for i in range(48):
+        t = i / 47.0
+        rgb = gs.lerp_rgb(carbon_lo, carbon_hi, t)
+        handle_pal.append((gs.clamp255(rgb[0] * 255), gs.clamp255(rgb[1] * 255), gs.clamp255(rgb[2] * 255)))
+
+    # 32 glowing accent inlay colors for the handle channel (indices 208..239)
+    acc_rgb = gs.hex_rgb(KNIFE_HANDLE_ACCENTS.get(sname, "#F5A623"))
+    accent_pal = []
+    for i in range(32):
+        t = i / 31.0
+        rgb = gs.shade_rgb(acc_rgb, 0.35 + 0.65 * t, ambient=0.35, boost=1.25)
+        accent_pal.append((gs.clamp255(rgb[0] * 255), gs.clamp255(rgb[1] * 255), gs.clamp255(rgb[2] * 255)))
+
+    # 16 brushed gunmetal trim colors for pivots/guard/ring (indices 240..255)
+    trim_lo = gs.hex_rgb("#1B212C")
+    trim_hi = gs.hex_rgb("#8896AB")
+    trim_pal = []
+    for i in range(16):
+        t = i / 15.0
+        rgb = gs.lerp_rgb(trim_lo, trim_hi, t)
+        trim_pal.append((gs.clamp255(rgb[0] * 255), gs.clamp255(rgb[1] * 255), gs.clamp255(rgb[2] * 255)))
+
+    full_pal = gs.pack_palette(blade_pal + handle_pal + accent_pal + trim_pal)
+    out = bytearray(TEX_W * TEX_H)
+
+    for y in range(TEX_H):
+        v = y / (TEX_H - 1)
+        row = y * TEX_W
+        if v < 0.50:
+            for x in range(TEX_W):
+                idx = row + x
+                out[idx] = min(159, (raw_px[idx] * 159) // 255)
+        elif v < 0.84:
+            in_stripe = (0.635 < v < 0.715)
+            for x in range(TEX_W):
+                u = x / (TEX_W - 1)
+                idx = row + x
+                l = gs.clamp(lumas[idx] + gs.make_dither(x, y, 0.025))
+                if in_stripe and (0.14 < u < 0.86):
+                    # Glowing accent inlay strip down the handle channel (like CS2 Butterfly!)
+                    out[idx] = 208 + min(31, int(l * 31))
+                else:
+                    # Matte carbon-black handle scale
+                    out[idx] = 160 + min(47, int(l * 47))
+        else:
+            for x in range(TEX_W):
+                idx = row + x
+                l = gs.clamp(lumas[idx] + gs.make_dither(x, y, 0.025))
+                out[idx] = 240 + min(15, int(l * 15))
+
+    return bytes(out), full_pal
 
 
 def gen_factory_steel(w, h, lumas):
@@ -855,11 +975,11 @@ def main():
     donor = open(DONOR_MDL, "rb").read()
     base_luma = build_knife_base_luma()
 
-    # Pre-generate all 25 finishes once (default factory steel + 24 CS2 skins)
+    # Pre-generate all 25 finishes once (default factory steel + 24 CS2 multi-material skins)
     finishes = [("default", gen_factory_steel(TEX_W, TEX_H, base_luma))]
     for sname, sfn in gs.KNIFE_SKINS:
-        finishes.append((sname, sfn(TEX_W, TEX_H, base_luma)))
-    print(f"Precomputed {len(finishes)} 256x256 metallic knife finishes.")
+        finishes.append((sname, build_pro_knife_finish(sname, sfn, base_luma)))
+    print(f"Precomputed {len(finishes)} {TEX_W}x{TEX_H} PBR-baked multi-material knife finishes.")
 
     silhouettes = []
     total = 0

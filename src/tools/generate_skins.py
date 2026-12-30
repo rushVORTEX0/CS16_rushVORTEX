@@ -71,16 +71,22 @@ def grad_rgb(stops, t):
     return lerp_rgb(stops[i], stops[i + 1], pos - i)
 
 
-def shade_rgb(rgb, luma, ambient=0.28, boost=1.18):
-    # Preserve crisp surface shading from original texture without crushing dark guns
-    f = ambient + (1.0 - ambient) * (luma * boost)
-    if f > 1.28:
-        # Subtle bright specular lift
-        s = (f - 1.28) * 0.45
+def shade_rgb(rgb, luma, ambient=0.22, boost=1.24):
+    # S-curve micro-contrast + crevice AO + crisp metallic specular highlight
+    l = clamp(luma)
+    # Gentle S-curve so rivets, grooves, and panel lines stay razor-sharp
+    s_luma = l * l * (3.0 - 2.0 * l)
+    l_shaped = 0.55 * l + 0.45 * s_luma
+    # Deep crevices stay dark metallic gunmetal instead of muddy bright paint
+    ao = 0.55 + 0.45 * clamp(l / 0.25) if l < 0.25 else 1.0
+    f = (ambient + (1.0 - ambient) * (l_shaped * boost)) * ao
+    if l > 0.78:
+        # Crisp metallic specular glint on bright bevels/edges
+        spec = ((l - 0.78) / 0.22) ** 1.6 * 0.42
         return (
-            clamp(rgb[0] + (1.0 - rgb[0]) * s),
-            clamp(rgb[1] + (1.0 - rgb[1]) * s),
-            clamp(rgb[2] + (1.0 - rgb[2]) * s),
+            clamp(rgb[0] * min(f, 1.18) + (1.0 - rgb[0]) * spec),
+            clamp(rgb[1] * min(f, 1.18) + (1.0 - rgb[1]) * spec),
+            clamp(rgb[2] * min(f, 1.18) + (1.0 - rgb[2]) * spec),
         )
     return (clamp(rgb[0] * f), clamp(rgb[1] * f), clamp(rgb[2] * f))
 

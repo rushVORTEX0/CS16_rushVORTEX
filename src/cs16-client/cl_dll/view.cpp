@@ -121,7 +121,7 @@ static float GetActiveKnifeInspectDuration( void )
 	switch ( SkinChanger_GetActiveKnifeType() )
 	{
 	case KNIFE_KARAMBIT:  return 1.35f;
-	case KNIFE_BUTTERFLY: return 1.65f;
+	case KNIFE_BUTTERFLY: return 1.85f;
 	case KNIFE_M9:        return 1.55f;
 	case KNIFE_TALON:     return 1.50f;
 	case KNIFE_SKELETON:  return 1.45f;
