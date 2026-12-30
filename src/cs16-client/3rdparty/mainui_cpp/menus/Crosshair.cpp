@@ -149,6 +149,8 @@ private:
 	void ApplyPreset( int idx );
 	void SetSwatch( int cr, int cg, int cb );
 	void CycleBackground();
+	void SaveCustomSlot( int slot );
+	void LoadCustomSlot( int slot );
 
 	CMenuCheckBox useXhair;
 	CMenuSpinControl styleSpin;
@@ -174,6 +176,8 @@ private:
 	CMenuPicButton proPresetBtns[4];
 	CMenuPicButton swatchBtns[6];
 	CMenuPicButton bgToggleBtn;
+	CMenuPicButton saveSlotBtns[2];
+	CMenuPicButton loadSlotBtns[2];
 	CMenuPicButton doneBtn;
 	CMenuPicButton cancelBtn;
 
@@ -227,6 +231,74 @@ void CMenuCrosshair::SetSwatch( int cr, int cg, int cb )
 void CMenuCrosshair::CycleBackground()
 {
 	preview.bgMode = ( preview.bgMode + 1 ) % 3;
+}
+
+void CMenuCrosshair::SaveCustomSlot( int slot )
+{
+	// Commit current UI values to cvars first
+	useXhair.WriteCvar();
+	styleSpin.WriteCvar();
+	dot.WriteCvar();
+	xhairT.WriteCvar();
+	followRecoil.WriteCvar();
+	sniperDot.WriteCvar();
+	size.WriteCvar();
+	thick.WriteCvar();
+	gap.WriteCvar();
+	pad.WriteCvar();
+	outlineAlpha.WriteCvar();
+	dotSize.WriteCvar();
+	dotAlpha.WriteCvar();
+	ApplyColorToCvar();
+
+	char path[128];
+	snprintf( path, sizeof( path ), "cstrike/xhair_slot%d.cfg", slot );
+	FILE *f = fopen( path, "w" );
+	if( !f )
+		return;
+
+	fprintf( f, "xhair_enable %d\n", useXhair.bChecked ? 1 : 0 );
+	fprintf( f, "xhair_style %d\n", (int)styleSpin.GetCurrentValue() );
+	fprintf( f, "xhair_dot %d\n", dot.bChecked ? 1 : 0 );
+	fprintf( f, "xhair_t %d\n", xhairT.bChecked ? 1 : 0 );
+	fprintf( f, "xhair_follow_recoil %d\n", followRecoil.bChecked ? 1 : 0 );
+	fprintf( f, "xhair_sniper_dot %d\n", sniperDot.bChecked ? 1 : 0 );
+	fprintf( f, "xhair_size %.2f\n", size.GetCurrentValue() );
+	fprintf( f, "xhair_thick %.2f\n", thick.GetCurrentValue() );
+	fprintf( f, "xhair_gap %.2f\n", gap.GetCurrentValue() );
+	fprintf( f, "xhair_pad %.2f\n", pad.GetCurrentValue() );
+	fprintf( f, "xhair_outline_alpha %.0f\n", outlineAlpha.GetCurrentValue() );
+	fprintf( f, "xhair_dot_size %.2f\n", dotSize.GetCurrentValue() );
+	fprintf( f, "xhair_dot_alpha %.0f\n", dotAlpha.GetCurrentValue() );
+	fprintf( f, "xhair_color %d %d %d %d\n",
+		(int)colR.GetCurrentValue(), (int)colG.GetCurrentValue(),
+		(int)colB.GetCurrentValue(), (int)colA.GetCurrentValue() );
+	fclose( f );
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
+}
+
+void CMenuCrosshair::LoadCustomSlot( int slot )
+{
+	char path[128];
+	snprintf( path, sizeof( path ), "cstrike/xhair_slot%d.cfg", slot );
+	FILE *f = fopen( path, "r" );
+	if( !f )
+	{
+		PlayLocalSound( uiStatic.sounds[SND_BUZZ] );
+		return;
+	}
+
+	char line[256];
+	while( fgets( line, sizeof( line ), f ) )
+	{
+		char key[64];
+		char val[160];
+		if( sscanf( line, "%63s %159[^\r\n]", key, val ) == 2 )
+			EngFuncs::CvarSetString( key, val );
+	}
+	fclose( f );
+	LoadValues();
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCrosshair::ApplyPreset( int idx )
@@ -625,15 +697,36 @@ void CMenuCrosshair::_Init()
 	preview.SetRect( c3, 174, 300, 300 );
 
 	bgToggleBtn.SetNameAndStatus( "Switch Preview BG", "Toggle between Dark, Dust2, and Sky preview backdrops." );
-	bgToggleBtn.SetRect( c3, 490, 300, 38 );
+	bgToggleBtn.SetRect( c3, 486, 300, 34 );
 	bgToggleBtn.onReleased = VoidCb( &CMenuCrosshair::CycleBackground );
 
+	// Custom User Save / Load Crosshair Slots (persistent cstrike/xhair_slot1-2.cfg)
+	saveSlotBtns[0].SetNameAndStatus( "Save Slot 1", "Save your current crosshair to Custom Slot 1." );
+	saveSlotBtns[0].SetRect( c3, 530, 146, 34 );
+	saveSlotBtns[0].onReleased.pExtra = this;
+	SET_EVENT_MULTI( saveSlotBtns[0].onReleased, { ((CMenuCrosshair*)pExtra)->SaveCustomSlot( 1 ); } );
+
+	loadSlotBtns[0].SetNameAndStatus( "Load Slot 1", "Load your saved crosshair from Custom Slot 1." );
+	loadSlotBtns[0].SetRect( c3 + 154, 530, 146, 34 );
+	loadSlotBtns[0].onReleased.pExtra = this;
+	SET_EVENT_MULTI( loadSlotBtns[0].onReleased, { ((CMenuCrosshair*)pExtra)->LoadCustomSlot( 1 ); } );
+
+	saveSlotBtns[1].SetNameAndStatus( "Save Slot 2", "Save your current crosshair to Custom Slot 2." );
+	saveSlotBtns[1].SetRect( c3, 572, 146, 34 );
+	saveSlotBtns[1].onReleased.pExtra = this;
+	SET_EVENT_MULTI( saveSlotBtns[1].onReleased, { ((CMenuCrosshair*)pExtra)->SaveCustomSlot( 2 ); } );
+
+	loadSlotBtns[1].SetNameAndStatus( "Load Slot 2", "Load your saved crosshair from Custom Slot 2." );
+	loadSlotBtns[1].SetRect( c3 + 154, 572, 146, 34 );
+	loadSlotBtns[1].onReleased.pExtra = this;
+	SET_EVENT_MULTI( loadSlotBtns[1].onReleased, { ((CMenuCrosshair*)pExtra)->LoadCustomSlot( 2 ); } );
+
 	doneBtn.SetNameAndStatus( "Save & Close", "Save all crosshair settings and return." );
-	doneBtn.SetRect( c3, 600, 300, 44 );
+	doneBtn.SetRect( c3, 622, 300, 40 );
 	doneBtn.onReleased = VoidCb( &CMenuCrosshair::SaveAndPopMenu );
 
 	cancelBtn.SetNameAndStatus( "Cancel", "Close without saving pending changes." );
-	cancelBtn.SetRect( c3, 654, 300, 40 );
+	cancelBtn.SetRect( c3, 670, 300, 36 );
 	cancelBtn.onReleased = VoidCb( &CMenuCrosshair::Hide );
 
 	AddItem( useXhair );
@@ -657,6 +750,10 @@ void CMenuCrosshair::_Init()
 
 	AddItem( preview );
 	AddItem( bgToggleBtn );
+	AddItem( saveSlotBtns[0] );
+	AddItem( loadSlotBtns[0] );
+	AddItem( saveSlotBtns[1] );
+	AddItem( loadSlotBtns[1] );
 	AddItem( doneBtn );
 	AddItem( cancelBtn );
 }

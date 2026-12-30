@@ -71,10 +71,13 @@ void CHud::Think(void)
 		m_flMouseSensitivity = sensitivity->value * ((float)newfov / (float)default_fov->value) * zoom_sens_ratio->value;
 	}
 
-	// think about default fov
-	if ( m_iFOV == 0 )
-	{  // only let players adjust up in fov,  and only if they are not overriden by something else
-		m_iFOV = max( default_fov->value, 90 );
+	// Apply custom default_fov (90-115) whenever not zoomed in with a scope
+	if ( m_iFOV == 0 || m_iFOV >= 90 )
+	{
+		float dfov = default_fov ? default_fov->value : 90.0f;
+		if ( dfov < 90.0f ) dfov = 90.0f;
+		if ( dfov > 115.0f ) dfov = 115.0f;
+		m_iFOV = (int)dfov;
 	}
 
 }
