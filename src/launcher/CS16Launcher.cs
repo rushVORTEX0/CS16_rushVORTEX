@@ -16,7 +16,7 @@ using System.Windows.Forms;
 
 internal sealed class LauncherForm : Form
 {
-    private const string CurrentVersion = "v1.0.7";
+    private const string CurrentVersion = "v1.0.8";
     private const string ReleasesApiUrl = "https://api.github.com/repos/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string ReleasesWebUrl = "https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string RepoWebUrl     = "https://github.com/rushVORTEX0/CS16_rushVORTEX";

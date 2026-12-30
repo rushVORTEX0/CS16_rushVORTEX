@@ -276,7 +276,8 @@ static bool IsKnifeOrGlovePath( const char *path )
 		return false;
 	for( const char *p = path; *p; p++ )
 	{
-		if( !strnicmp( p, "knife", 5 ) || !strnicmp( p, "skins/gloves", 12 ) || !strnicmp( p, "skins\\gloves", 12 ) )
+		if( !strnicmp( p, "knife", 5 ) || !strnicmp( p, "skins/gloves", 12 ) || !strnicmp( p, "skins\\gloves", 12 ) ||
+		    !strnicmp( p, "skins/sleeves", 13 ) || !strnicmp( p, "skins\\sleeves", 13 ) )
 			return true;
 	}
 	return false;
@@ -843,14 +844,73 @@ public:
 	}
 };
 
+class CSleevesListModel : public CMenuBaseModel
+{
+public:
+	struct Entry
+	{
+		char id[64];
+		char display[96];
+	};
+
+	CUtlVector<Entry> entries;
+
+	void Refresh()
+	{
+		entries.RemoveAll();
+
+		Entry def;
+		Q_strncpy( def.id, "default", sizeof( def.id ) );
+		Q_strncpy( def.display, "Default (Original Arm)", sizeof( def.display ) );
+		entries.AddToTail( def );
+
+		int numFiles = 0;
+		char **files = EngFuncs::GetFilesList( "gfx/sleeves/*.tga", &numFiles, 1 );
+		if( !files )
+			return;
+
+		for( int i = 0; i < numFiles; i++ )
+		{
+			if( !files[i] ) continue;
+			const char *base = files[i];
+			for( const char *p = files[i]; *p; p++ )
+				if( *p == '/' || *p == '\\' ) base = p + 1;
+
+			Entry e;
+			Q_strncpy( e.id, base, sizeof( e.id ) );
+			char *dot = strrchr( e.id, '.' );
+			if( dot ) *dot = '\0';
+			if( !e.id[0] || !stricmp( e.id, "default" ) ) continue;
+			PrettifyName( e.id, e.display, sizeof( e.display ) );
+			entries.AddToTail( e );
+		}
+	}
+
+	void Update() override { }
+	int GetColumns() const override { return 2; }
+	int GetRows() const override { return entries.Count(); }
+	const char *GetCellText( int line, int column ) override
+	{
+		if( line < 0 || line >= entries.Count() ) return "";
+		if( column == 0 ) return entries[line].display;
+		const char *cur = EngFuncs::GetCvarString( "cl_sleeve_skin" );
+		if( ( !cur || !cur[0] ) && !stricmp( entries[line].id, "default" ) )
+			return "EQUIPPED";
+		if( cur && !stricmp( cur, entries[line].id ) )
+			return "EQUIPPED";
+		return "";
+	}
+};
+
 // --- Main Skin & Glove Changer Menu ---
 enum SkinTab
 {
 	TAB_WEAPONS  = 0,
 	TAB_KNIVES   = 1,
 	TAB_GLOVES   = 2,
-	TAB_AGENTS   = 3,
-	TAB_SKYBOXES = 4,
+	TAB_SLEEVES  = 3,
+	TAB_AGENTS   = 4,
+	TAB_SKYBOXES = 5,
 };
 
 class CMenuSkinChanger : public CMenuFramework
@@ -868,6 +928,7 @@ private:
 	void OnKnifeModelSelected( bool applyCvar );
 	void OnKnifeSelected( bool applyCvar );
 	void OnGloveSelected( bool applyCvar );
+	void OnSleeveSelected( bool applyCvar );
 	void OnAgentTeamSelected();
 	void OnAgentSelected( bool applyCvar );
 	void OnSkyboxSelected( bool applyCvar );
@@ -875,6 +936,7 @@ private:
 	void ResetAllWeapons();
 	void ResetKnife();
 	void ResetGloves();
+	void ResetSleeves();
 	void ResetAgent();
 	void ResetSkybox();
 	void ResetPreviewAngle();
@@ -883,6 +945,7 @@ private:
 	CMenuPicButton weaponsTabBtn;
 	CMenuPicButton knivesTabBtn;
 	CMenuPicButton glovesTabBtn;
+	CMenuPicButton sleevesTabBtn;
 	CMenuPicButton agentsTabBtn;
 	CMenuPicButton skyTabBtn;
 
@@ -891,6 +954,7 @@ private:
 	CMenuTable knifeModelsTable;
 	CMenuTable knivesTable;
 	CMenuTable glovesTable;
+	CMenuTable sleevesTable;
 	CMenuTable agentTeamsTable;
 	CMenuTable agentsTable;
 	CMenuTable skyboxesTable;
@@ -906,6 +970,7 @@ private:
 	CKnifeModelsListModel knifeModelsModel;
 	CKnivesListModel knivesModel;
 	CGlovesListModel glovesModel;
+	CSleevesListModel sleevesModel;
 	CAgentTeamsListModel agentTeamsModel;
 	CAgentsListModel agentsModel;
 	CSkyboxesListModel skyboxesModel;
@@ -923,6 +988,7 @@ void CMenuSkinChanger::SwitchTab( SkinTab tab )
 	weaponsTabBtn.bSelected = ( activeTab == TAB_WEAPONS );
 	knivesTabBtn.bSelected  = ( activeTab == TAB_KNIVES );
 	glovesTabBtn.bSelected  = ( activeTab == TAB_GLOVES );
+	sleevesTabBtn.bSelected = ( activeTab == TAB_SLEEVES );
 	agentsTabBtn.bSelected  = ( activeTab == TAB_AGENTS );
 	skyTabBtn.bSelected     = ( activeTab == TAB_SKYBOXES );
 
@@ -931,6 +997,7 @@ void CMenuSkinChanger::SwitchTab( SkinTab tab )
 	knifeModelsTable.SetVisibility( activeTab == TAB_KNIVES );
 	knivesTable.SetVisibility( activeTab == TAB_KNIVES );
 	glovesTable.SetVisibility( activeTab == TAB_GLOVES );
+	sleevesTable.SetVisibility( activeTab == TAB_SLEEVES );
 	agentTeamsTable.SetVisibility( activeTab == TAB_AGENTS );
 	agentsTable.SetVisibility( activeTab == TAB_AGENTS );
 	skyboxesTable.SetVisibility( activeTab == TAB_SKYBOXES );
@@ -969,6 +1036,24 @@ void CMenuSkinChanger::SwitchTab( SkinTab tab )
 		glovesTable.SetCurrentIndex( match );
 		resetWeaponBtn.SetNameAndStatus( "Reset Gloves", "Revert to original CS 1.6 gloves." );
 		OnGloveSelected( false );
+	}
+	else if( activeTab == TAB_SLEEVES )
+	{
+		sleevesModel.Refresh();
+		const char *cur = EngFuncs::GetCvarString( "cl_sleeve_skin" );
+		int match = 0;
+		for( int i = 0; i < sleevesModel.entries.Count(); i++ )
+		{
+			if( cur && !stricmp( sleevesModel.entries[i].id, cur ) )
+			{
+				match = i;
+				break;
+			}
+		}
+		sleevesTable.SetCurrentIndex( match );
+		bool tr = ( EngFuncs::GetCvarFloat( "cl_lang" ) >= 0.5f );
+		resetWeaponBtn.SetNameAndStatus( tr ? "Kolu Sifirla" : "Reset Sleeve", tr ? "Orijinal CS 1.6 koluna don." : "Revert to original CS 1.6 arm." );
+		OnSleeveSelected( false );
 	}
 	else if( activeTab == TAB_AGENTS )
 	{
@@ -1120,6 +1205,24 @@ void CMenuSkinChanger::OnGloveSelected( bool applyCvar )
 	preview.SetModelPath( modelPath );
 }
 
+void CMenuSkinChanger::OnSleeveSelected( bool applyCvar )
+{
+	int sIdx = sleevesTable.GetCurrentIndex();
+	if( sIdx < 0 || sIdx >= sleevesModel.entries.Count() ) return;
+
+	const CSleevesListModel::Entry &slv = sleevesModel.entries[sIdx];
+	if( applyCvar )
+		EngFuncs::CvarSetString( "cl_sleeve_skin", slv.id );
+
+	char modelPath[256];
+	if( !stricmp( slv.id, "default" ) )
+		snprintf( modelPath, sizeof( modelPath ), "models/v_knife.mdl" );
+	else
+		snprintf( modelPath, sizeof( modelPath ), "models/skins/sleeves/%s.mdl", slv.id );
+
+	preview.SetModelPath( modelPath );
+}
+
 void CMenuSkinChanger::OnAgentTeamSelected()
 {
 	if( activeTab != TAB_AGENTS ) return;
@@ -1206,6 +1309,11 @@ void CMenuSkinChanger::ResetCurrentWeapon()
 		ResetGloves();
 		return;
 	}
+	if( activeTab == TAB_SLEEVES )
+	{
+		ResetSleeves();
+		return;
+	}
 	if( activeTab == TAB_AGENTS )
 	{
 		ResetAgent();
@@ -1238,6 +1346,13 @@ void CMenuSkinChanger::ResetGloves()
 	OnGloveSelected( false );
 }
 
+void CMenuSkinChanger::ResetSleeves()
+{
+	EngFuncs::CvarSetString( "cl_sleeve_skin", "default" );
+	sleevesTable.SetCurrentIndex( 0 );
+	OnSleeveSelected( false );
+}
+
 void CMenuSkinChanger::ResetAgent()
 {
 	if( curAgentTeamIdx < 0 || curAgentTeamIdx >= NUM_AGENT_TEAMS ) return;
@@ -1259,6 +1374,7 @@ void CMenuSkinChanger::ResetAllWeapons()
 		EngFuncs::CvarSetString( g_SkinWeapons[i].cvarName, "default" );
 	EngFuncs::CvarSetString( "cl_knife_model", "classic" );
 	EngFuncs::CvarSetString( "cl_glove_skin", "default" );
+	EngFuncs::CvarSetString( "cl_sleeve_skin", "default" );
 	for( int i = 0; i < NUM_AGENT_TEAMS; i++ )
 		EngFuncs::CvarSetString( g_AgentTeams[i].cvarName, "default" );
 	EngFuncs::CvarSetString( "cl_custom_sky", "default" );
@@ -1272,6 +1388,11 @@ void CMenuSkinChanger::ResetAllWeapons()
 	{
 		glovesTable.SetCurrentIndex( 0 );
 		OnGloveSelected( false );
+	}
+	else if( activeTab == TAB_SLEEVES )
+	{
+		sleevesTable.SetCurrentIndex( 0 );
+		OnSleeveSelected( false );
 	}
 	else if( activeTab == TAB_AGENTS )
 	{
@@ -1314,7 +1435,7 @@ void CMenuSkinChanger::_Init()
 	AddItem( enableChk );
 
 	weaponsTabBtn.SetNameAndStatus( "WEAPONS", "Browse finishes across weapons (plus custom MDLs)." );
-	weaponsTabBtn.SetRect( 48, 92, 179, 36 );
+	weaponsTabBtn.SetRect( 48, 92, 148, 36 );
 	SET_EVENT_MULTI( weaponsTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_WEAPONS );
 	});
@@ -1322,7 +1443,7 @@ void CMenuSkinChanger::_Init()
 	AddItem( weaponsTabBtn );
 
 	knivesTabBtn.SetNameAndStatus( "KNIVES", "Choose CS2 knife model (Karambit, Butterfly, M9...) and 24 finishes." );
-	knivesTabBtn.SetRect( 235, 92, 179, 36 );
+	knivesTabBtn.SetRect( 203, 92, 148, 36 );
 	SET_EVENT_MULTI( knivesTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_KNIVES );
 	});
@@ -1330,15 +1451,23 @@ void CMenuSkinChanger::_Init()
 	AddItem( knivesTabBtn );
 
 	glovesTabBtn.SetNameAndStatus( "GLOVES", "Browse 24+ tactical glove skins with live 3D preview." );
-	glovesTabBtn.SetRect( 422, 92, 179, 36 );
+	glovesTabBtn.SetRect( 358, 92, 148, 36 );
 	SET_EVENT_MULTI( glovesTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_GLOVES );
 	});
 	glovesTabBtn.onReleased.pExtra = this;
 	AddItem( glovesTabBtn );
 
+	sleevesTabBtn.SetNameAndStatus( "SLEEVES", "Customize first-person arms & sleeves (tattoos, camo, cyber, carbon)." );
+	sleevesTabBtn.SetRect( 513, 92, 148, 36 );
+	SET_EVENT_MULTI( sleevesTabBtn.onReleased, {
+		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_SLEEVES );
+	});
+	sleevesTabBtn.onReleased.pExtra = this;
+	AddItem( sleevesTabBtn );
+
 	agentsTabBtn.SetNameAndStatus( "AGENTS", "Choose custom Terrorist & Counter-Terrorist character models with 3D preview." );
-	agentsTabBtn.SetRect( 609, 92, 179, 36 );
+	agentsTabBtn.SetRect( 668, 92, 148, 36 );
 	SET_EVENT_MULTI( agentsTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_AGENTS );
 	});
@@ -1346,7 +1475,7 @@ void CMenuSkinChanger::_Init()
 	AddItem( agentsTabBtn );
 
 	skyTabBtn.SetNameAndStatus( "SKYBOXES", "Pick Cosmic Saturn, Aurora, Synthwave & more HD skyboxes." );
-	skyTabBtn.SetRect( 796, 92, 180, 36 );
+	skyTabBtn.SetRect( 823, 92, 153, 36 );
 	SET_EVENT_MULTI( skyTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_SKYBOXES );
 	});
@@ -1407,6 +1536,18 @@ void CMenuSkinChanger::_Init()
 	});
 	glovesTable.onChanged.pExtra = this;
 	AddItem( glovesTable );
+
+	sleevesTable.SetModel( &sleevesModel );
+	sleevesTable.SetHeaderText( 0, "Arm / Sleeve Skin" );
+	sleevesTable.SetHeaderText( 1, "Status" );
+	sleevesTable.SetColumnWidth( 0, 0.72f );
+	sleevesTable.SetColumnWidth( 1, 0.28f );
+	sleevesTable.SetRect( 48, 140, 568, 524 );
+	SET_EVENT_MULTI( sleevesTable.onChanged, {
+		((CMenuSkinChanger*)pExtra)->OnSleeveSelected( true );
+	});
+	sleevesTable.onChanged.pExtra = this;
+	AddItem( sleevesTable );
 
 	agentTeamsTable.SetModel( &agentTeamsModel );
 	agentTeamsTable.SetHeaderText( 0, "Class Slot" );
@@ -1474,7 +1615,8 @@ void CMenuSkinChanger::_VidInit()
 	weaponsTabBtn.SetNameAndStatus( tr ? "SILAHLAR" : "WEAPONS", tr ? "Silah kaplamalarini sec." : "Browse weapon finishes." );
 	knivesTabBtn.SetNameAndStatus(  tr ? "BICAKLAR" : "KNIVES",  tr ? "CS2 bicak modellerini ve kaplamalarini sec." : "Choose CS2 knife models & finishes." );
 	glovesTabBtn.SetNameAndStatus(  tr ? "ELDIVENLER" : "GLOVES", tr ? "Taktik eldiven kaplamalarini sec." : "Browse tactical glove skins." );
-	agentsTabBtn.SetNameAndStatus(  tr ? "AJANLAR" : "AGENTS",   tr ? "T ve CT karakter modellerini sec." : "Choose custom T & CT character models." );
+	sleevesTabBtn.SetNameAndStatus( tr ? "KOLLAR" : "SLEEVES",    tr ? "Birinci sahis kol ve dovme kaplamalarini sec." : "Customize first-person arms & sleeves." );
+	agentsTabBtn.SetNameAndStatus(  tr ? "AJANLAR" : "AGENTS",    tr ? "T ve CT karakter modellerini sec." : "Choose custom T & CT character models." );
 	skyTabBtn.SetNameAndStatus(     tr ? "GOKYUZU" : "SKYBOXES", tr ? "HD gokyuzu temalarini sec." : "Pick HD custom skyboxes." );
 	resetViewBtn.SetNameAndStatus(  tr ? "3D Acisini Sifirla" : "Reset 3D View", tr ? "Kamera acisini sifirla." : "Reset camera rotation angle." );
 	resetAllBtn.SetNameAndStatus(   tr ? "Tumunu Sifirla" : "Reset All", tr ? "Tum skin ve ajanlari varsayilana dondur." : "Revert all skins & agents to defaults." );

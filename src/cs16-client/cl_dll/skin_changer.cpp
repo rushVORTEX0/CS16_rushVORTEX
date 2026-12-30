@@ -47,6 +47,7 @@ static const int NUM_AGENT_SLOTS = (int)( sizeof( g_AgentSlots ) / sizeof( g_Age
 
 static cvar_t *cl_skin_enable = NULL;
 static cvar_t *cl_glove_skin = NULL;
+static cvar_t *cl_sleeve_skin = NULL;
 static cvar_t *cl_knife_model = NULL;
 static cvar_t *cl_agent_t = NULL;
 static cvar_t *cl_agent_ct = NULL;
@@ -63,6 +64,10 @@ static char g_szCachedGlove[64] = "";
 static int  g_iGloveTexNum = 0;
 static int  g_iFingerTexNum = 0;
 static bool g_bGloveFailed = false;
+
+static char g_szCachedSleeve[64] = "";
+static int  g_iSleeveTexNum = 0;
+static bool g_bSleeveFailed = false;
 
 static WeaponSkinSlot g_WeaponSkins[] = {
 	{ "ak47",         NULL, "", NULL, false },
@@ -157,11 +162,16 @@ static void FreeGloveTextures( void )
 			gRenderAPI.GL_FreeTexture( g_iGloveTexNum );
 		if ( g_iFingerTexNum > 0 )
 			gRenderAPI.GL_FreeTexture( g_iFingerTexNum );
+		if ( g_iSleeveTexNum > 0 )
+			gRenderAPI.GL_FreeTexture( g_iSleeveTexNum );
 	}
 	g_iGloveTexNum = 0;
 	g_iFingerTexNum = 0;
 	g_szCachedGlove[0] = '\0';
 	g_bGloveFailed = false;
+	g_iSleeveTexNum = 0;
+	g_szCachedSleeve[0] = '\0';
+	g_bSleeveFailed = false;
 }
 
 void SkinChanger_ReloadCache( void )
@@ -197,6 +207,7 @@ void SkinChanger_Init( void )
 {
 	cl_skin_enable = CVAR_CREATE( "cl_skin_enable", "1", FCVAR_ARCHIVE );
 	cl_glove_skin  = CVAR_CREATE( "cl_glove_skin", "default", FCVAR_ARCHIVE );
+	cl_sleeve_skin = CVAR_CREATE( "cl_sleeve_skin", "default", FCVAR_ARCHIVE );
 	cl_knife_model = CVAR_CREATE( "cl_knife_model", "classic", FCVAR_ARCHIVE );
 	cl_agent_t     = CVAR_CREATE( "cl_agent_t", "default", FCVAR_ARCHIVE );
 	cl_agent_ct    = CVAR_CREATE( "cl_agent_ct", "default", FCVAR_ARCHIVE );
@@ -475,6 +486,45 @@ static void EnsureGloveTexturesLoaded( void )
 		g_bGloveFailed = true;
 }
 
+static void EnsureSleeveTextureLoaded( void )
+{
+	if ( !g_iXash || !cl_sleeve_skin || !cl_sleeve_skin->string )
+		return;
+
+	const char *name = cl_sleeve_skin->string;
+	if ( !name[0] || !stricmp( name, "default" ) || !stricmp( name, "0" ) )
+	{
+		if ( g_iSleeveTexNum > 0 )
+			gRenderAPI.GL_FreeTexture( g_iSleeveTexNum );
+		g_iSleeveTexNum = 0;
+		g_szCachedSleeve[0] = '\0';
+		g_bSleeveFailed = false;
+		return;
+	}
+
+	if ( !IsSafeSkinName( name ) )
+		return;
+
+	if ( !stricmp( g_szCachedSleeve, name ) )
+		return;
+
+	if ( g_iSleeveTexNum > 0 )
+		gRenderAPI.GL_FreeTexture( g_iSleeveTexNum );
+	g_iSleeveTexNum = 0;
+	g_bSleeveFailed = false;
+
+	strncpy( g_szCachedSleeve, name, sizeof( g_szCachedSleeve ) - 1 );
+	g_szCachedSleeve[sizeof( g_szCachedSleeve ) - 1] = '\0';
+
+	char sPath[160];
+	_snprintf( sPath, sizeof( sPath ) - 1, "gfx/sleeves/%s.tga", name );
+	sPath[sizeof( sPath ) - 1] = '\0';
+
+	g_iSleeveTexNum = gRenderAPI.GL_LoadTexture( sPath, NULL, 0, TF_NOFLIP_TGA );
+	if ( g_iSleeveTexNum <= 0 )
+		g_bSleeveFailed = true;
+}
+
 int SkinChanger_ApplyGloveTextures( void *pHdrVoid, int *savedTexIdx, int *savedSlots, int maxSaved )
 {
 	studiohdr_t *pHdr = (studiohdr_t *)pHdrVoid;
@@ -482,7 +532,11 @@ int SkinChanger_ApplyGloveTextures( void *pHdrVoid, int *savedTexIdx, int *saved
 		return 0;
 
 	EnsureGloveTexturesLoaded();
-	if ( g_bGloveFailed || ( g_iGloveTexNum <= 0 && g_iFingerTexNum <= 0 ) )
+	EnsureSleeveTextureLoaded();
+
+	bool hasGlove  = ( !g_bGloveFailed && ( g_iGloveTexNum > 0 || g_iFingerTexNum > 0 ) );
+	bool hasSleeve = ( !g_bSleeveFailed && g_iSleeveTexNum > 0 );
+	if ( !hasGlove && !hasSleeve )
 		return 0;
 
 	if ( pHdr->numtextures <= 0 || pHdr->textureindex <= 0 )
@@ -493,18 +547,25 @@ int SkinChanger_ApplyGloveTextures( void *pHdrVoid, int *savedTexIdx, int *saved
 
 	for ( int i = 0; i < pHdr->numtextures && count < maxSaved; i++ )
 	{
-		if ( g_iGloveTexNum > 0 && ( !strnicmp( ptex[i].name, "view_glove", 10 ) || !stricmp( ptex[i].name, "glove.bmp" ) ) )
+		if ( hasGlove && g_iGloveTexNum > 0 && ( !strnicmp( ptex[i].name, "view_glove", 10 ) || !stricmp( ptex[i].name, "glove.bmp" ) ) )
 		{
 			savedSlots[count] = i;
 			savedTexIdx[count] = ptex[i].index;
 			ptex[i].index = g_iGloveTexNum;
 			count++;
 		}
-		else if ( g_iFingerTexNum > 0 && !strnicmp( ptex[i].name, "view_finger", 11 ) )
+		else if ( hasGlove && g_iFingerTexNum > 0 && !strnicmp( ptex[i].name, "view_finger", 11 ) )
 		{
 			savedSlots[count] = i;
 			savedTexIdx[count] = ptex[i].index;
 			ptex[i].index = g_iFingerTexNum;
+			count++;
+		}
+		else if ( hasSleeve && ( !strnicmp( ptex[i].name, "view_skin", 9 ) || !strnicmp( ptex[i].name, "sleeve", 6 ) ) )
+		{
+			savedSlots[count] = i;
+			savedTexIdx[count] = ptex[i].index;
+			ptex[i].index = g_iSleeveTexNum;
 			count++;
 		}
 	}
