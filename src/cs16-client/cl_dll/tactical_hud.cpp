@@ -33,6 +33,8 @@ static cvar_t *cl_speedometer = NULL;
 static cvar_t *cl_keystrokes = NULL;
 static cvar_t *cl_hud_stats = NULL;
 static cvar_t *cl_perf_overlay = NULL;
+static cvar_t *cl_clutch_mode = NULL;
+static cvar_t *cl_mvp_sound = NULL;
 static cvar_t *cl_c4_timer = NULL;
 static cvar_t *cl_c4_duration = NULL;
 static cvar_t *cl_modern_hud = NULL;
@@ -87,6 +89,9 @@ static float g_flBombTotalDuration = 45.0f;
 
 static float g_flSmoothFPS = 60.0f;
 static float g_flSmoothFrameMs = 16.6f;
+static int   g_iPrevTScore = -1;
+static int   g_iPrevCTScore = -1;
+static float g_flMvpBannerEnd = -1.0f;
 
 // Live state fed from HUD widgets when cl_modern_hud == 1
 static int   g_iHudHealth = 100;
@@ -405,6 +410,8 @@ void TacticalHUD_Init( void )
 	cl_keystrokes      = CVAR_CREATE( "cl_keystrokes", "0", FCVAR_ARCHIVE );
 	cl_hud_stats       = CVAR_CREATE( "cl_hud_stats", "1", FCVAR_ARCHIVE );
 	cl_perf_overlay    = CVAR_CREATE( "cl_perf_overlay", "1", FCVAR_ARCHIVE );
+	cl_clutch_mode     = CVAR_CREATE( "cl_clutch_mode", "0", FCVAR_ARCHIVE );
+	cl_mvp_sound       = CVAR_CREATE( "cl_mvp_sound", "1", FCVAR_ARCHIVE );
 	cl_c4_timer        = CVAR_CREATE( "cl_c4_timer", "1", FCVAR_ARCHIVE );
 	cl_c4_duration     = CVAR_CREATE( "cl_c4_duration", "45", FCVAR_ARCHIVE );
 	cl_modern_hud      = CVAR_CREATE( "cl_modern_hud", "1", FCVAR_ARCHIVE );
@@ -675,6 +682,27 @@ void TacticalHUD_DrawOverlays( float flTime )
 		int tScore = 0, ctScore = 0;
 		GetTeamScores( tScore, ctScore );
 
+		// Detect round win for MVP stinger sound
+		if ( g_iPrevTScore >= 0 && g_iPrevCTScore >= 0 )
+		{
+			bool tWon  = ( tScore > g_iPrevTScore );
+			bool ctWon = ( ctScore > g_iPrevCTScore );
+			if ( tWon || ctWon )
+			{
+				cl_entity_t *loc = gEngfuncs.GetLocalPlayer();
+				int myTeam = ( loc && loc->index >= 1 && loc->index <= MAX_PLAYERS ) ? g_PlayerExtraInfo[loc->index].teamnumber : 0;
+				bool ourWin = ( tWon && myTeam == 1 ) || ( ctWon && myTeam == 2 );
+				if ( ourWin && cl_mvp_sound && cl_mvp_sound->value > 0.0f && !( cl_clutch_mode && cl_clutch_mode->value > 0.0f ) )
+				{
+					int kit = (int)cl_mvp_sound->value;
+					PlaySound( ( kit == 2 ) ? "rushvortex/mvp_tactical.wav" : "rushvortex/mvp_cyber.wav", 0.72f );
+					g_flMvpBannerEnd = flTime + 2.8f;
+				}
+			}
+		}
+		g_iPrevTScore = tScore;
+		g_iPrevCTScore = ctScore;
+
 		float hy = 8.0f;
 		float hh = 30.0f;
 		float sideW = 46.0f;
@@ -939,6 +967,42 @@ void TacticalHUD_DrawOverlays( float flTime )
 
 		DrawUtils::SetConsoleTextColor( 0.88f, 0.94f, 0.98f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, perfBuf );
+	}
+
+	// --- Clutch Focus Mode Indicator Pill ---
+	if ( cl_clutch_mode && cl_clutch_mode->value > 0.0f )
+	{
+		const char *cTxt = "CLUTCH FOCUS ON";
+		int tw = DrawUtils::ConsoleStringLen( cTxt );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = ( isModern ? 150 : 12 )
+			+ ( ( cl_hud_stats && cl_hud_stats->value ) ? 24 : 0 )
+			+ ( ( cl_perf_overlay && cl_perf_overlay->value ) ? 24 : 0 );
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 32, 22, 10, 210 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 220 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
+		DrawUtils::SetConsoleTextColor( 1.0f, 0.82f, 0.35f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, cTxt );
+	}
+
+	// --- Round Win MVP Banner ---
+	if ( g_flMvpBannerEnd > flTime )
+	{
+		const char *mTxt = "ROUND WON  |  MVP";
+		int tw = DrawUtils::ConsoleStringLen( mTxt );
+		int boxW = tw + 36;
+		int boxH = 24;
+		int bx = ( ScreenWidth - boxW ) / 2;
+		int by = 66;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 18, 28, 215 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 230 );
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, 2.0f, 245, 166, 35, 255 );
+		DrawUtils::SetConsoleTextColor( 1.0f, 0.84f, 0.38f );
+		DrawUtils::DrawConsoleString( bx + 18, by + 5, mTxt );
 	}
 
 	// --- Bhop Speedometer (u/s) + Optional Keystrokes ---

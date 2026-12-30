@@ -11,11 +11,11 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("CS16_rushVORTEX")]
 [assembly: AssemblyDescription("CS16_rushVORTEX Modern Tactical Launcher")]
 [assembly: AssemblyProduct("CS16_rushVORTEX")]
-[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.0.4.0")]
 
 internal sealed class LauncherForm : Form
 {
-    private const string CurrentVersion = "v1.0.3";
+    private const string CurrentVersion = "v1.0.4";
     private const string ReleasesApiUrl = "https://api.github.com/repos/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string ReleasesWebUrl = "https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string RepoWebUrl     = "https://github.com/rushVORTEX0/CS16_rushVORTEX";
@@ -26,6 +26,7 @@ internal sealed class LauncherForm : Form
     private readonly CheckBox _lowPcChk;
     private readonly CheckBox _perfOverlayChk;
     private readonly CheckBox _highPrioChk;
+    private readonly ComboBox _demoCombo;
     private readonly LinkLabel _updateLink;
 
     private static readonly Color BgDark      = Color.FromArgb(15, 23, 42);
@@ -40,7 +41,7 @@ internal sealed class LauncherForm : Form
         _baseDir = baseDir;
 
         Text = "CS16_rushVORTEX Launcher";
-        ClientSize = new Size(460, 445);
+        ClientSize = new Size(460, 540);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -217,11 +218,77 @@ internal sealed class LauncherForm : Form
         srvBtn.Click += (s, e) => LaunchLanServer();
         Controls.Add(srvBtn);
 
+        // Recorded Demos / Replay Card
+        var demoCard = new Panel
+        {
+            Location = new Point(24, 374),
+            Size = new Size(412, 86),
+            BackColor = CardDark
+        };
+        demoCard.Paint += (s, e) =>
+        {
+            using (var pen = new Pen(BorderCol, 1))
+                e.Graphics.DrawRectangle(pen, 0, 0, demoCard.Width - 1, demoCard.Height - 1);
+        };
+        Controls.Add(demoCard);
+
+        demoCard.Controls.Add(new Label
+        {
+            Text = "Recorded Demos (Replays — 0 FPS Lag)",
+            ForeColor = TextMuted,
+            Location = new Point(14, 10),
+            AutoSize = true
+        });
+
+        _demoCombo = new ComboBox
+        {
+            Location = new Point(14, 36),
+            Width = 248,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = BgDark,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat
+        };
+        demoCard.Controls.Add(_demoCombo);
+
+        var watchBtn = new Button
+        {
+            Text = "WATCH",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Location = new Point(270, 34),
+            Size = new Size(76, 30),
+            BackColor = Color.FromArgb(30, 58, 138),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        watchBtn.FlatAppearance.BorderSize = 0;
+        watchBtn.Click += (s, e) => WatchSelectedDemo();
+        demoCard.Controls.Add(watchBtn);
+
+        var refBtn = new Button
+        {
+            Text = "REF",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Location = new Point(352, 34),
+            Size = new Size(46, 30),
+            BackColor = BgDark,
+            ForeColor = TextMuted,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        refBtn.FlatAppearance.BorderColor = BorderCol;
+        refBtn.FlatAppearance.BorderSize = 1;
+        refBtn.Click += (s, e) => RefreshDemos();
+        demoCard.Controls.Add(refBtn);
+
+        RefreshDemos();
+
         // GitHub Auto-Update Status
         _updateLink = new LinkLabel
         {
             Text = "Checking GitHub for updates...",
-            Location = new Point(24, 376),
+            Location = new Point(24, 474),
             AutoSize = true,
             LinkColor = TextMuted,
             ActiveLinkColor = AccentAmber,
@@ -237,7 +304,7 @@ internal sealed class LauncherForm : Form
         var repoLink = new LinkLabel
         {
             Text = "github.com/rushVORTEX0/CS16_rushVORTEX",
-            Location = new Point(24, 404),
+            Location = new Point(24, 502),
             AutoSize = true,
             LinkColor = Color.FromArgb(56, 189, 248),
             ActiveLinkColor = Color.White,
@@ -346,6 +413,56 @@ internal sealed class LauncherForm : Form
         catch (Exception ex)
         {
             MessageBox.Show("Failed to launch game:\n" + ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void RefreshDemos()
+    {
+        _demoCombo.Items.Clear();
+        string cstrikeDir = Path.Combine(_baseDir, "cstrike");
+        if (Directory.Exists(cstrikeDir))
+        {
+            var files = new DirectoryInfo(cstrikeDir).GetFiles("*.dem");
+            Array.Sort(files, (a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
+            foreach (var f in files)
+            {
+                double mb = f.Length / (1024.0 * 1024.0);
+                _demoCombo.Items.Add(Path.GetFileNameWithoutExtension(f.Name) + " (" + mb.ToString("0.0") + " MB)");
+            }
+        }
+        if (_demoCombo.Items.Count == 0)
+            _demoCombo.Items.Add("No demos yet (Record via H / INS in-game)");
+        _demoCombo.SelectedIndex = 0;
+    }
+
+    private void WatchSelectedDemo()
+    {
+        string sel = _demoCombo.SelectedItem as string ?? "";
+        if (string.IsNullOrEmpty(sel) || sel.StartsWith("No demos"))
+        {
+            MessageBox.Show("No recorded demos found yet.\nPress [H] or [INS] in-game -> PRACTICE / BHOP / FUN -> Start Demo Recording.", "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        string demoName = sel.Split(' ')[0].Trim();
+        string enginePath = Path.Combine(_baseDir, "xash3d.exe");
+        if (!File.Exists(enginePath)) return;
+
+        string args = "-game cstrike -console +exec autoexec.cfg +playdemo " + demoName;
+        args += (_modeCombo.SelectedIndex == 0) ? " -fullscreen" : " -windowed";
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = enginePath,
+                Arguments = args,
+                WorkingDirectory = _baseDir,
+                UseShellExecute = false
+            });
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Failed to play demo:\n" + ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 

@@ -11,11 +11,20 @@ Tab 1: PRACTICE & FUN   (Auto-Bhop/Surf, Low Gravity, Noclip, God Mode, FFA DM, 
 #include "SpinControl.h"
 #include "StringArrayModel.h"
 
+#include <stdio.h>
+#include <time.h>
+
 static const char *g_szBotDiffs[] = {
 	"Easy (0)",
 	"Normal (1)",
 	"Hard (2)",
 	"Expert (3)"
+};
+
+static const char *g_szMvpKits[] = {
+	"Off",
+	"Cyber Synth",
+	"Tactical Bass"
 };
 
 class CMenuCommandPanel : public CMenuFramework
@@ -51,6 +60,10 @@ private:
 	void ToggleInfAmmo();
 	void ToggleInfNades();
 	void ToggleInstantRespawn();
+	void ToggleClutchMode();
+	void OnMvpKitChanged();
+	void StartDemoRecord();
+	void StopDemoRecord();
 
 	// Tab strip
 	CMenuPicButton   tabBtns[2];
@@ -98,6 +111,12 @@ private:
 	CMenuCheckBox    infNadesChk;
 	CMenuCheckBox    instantRespawnChk;
 	CMenuPicButton   resetFunBtn;
+
+	// Tab 1 Column 3: Clutch, MVP & Demo Recording
+	CMenuCheckBox    clutchModeChk;
+	CMenuSpinControl mvpKitSpin;
+	CMenuPicButton   recDemoBtn;
+	CMenuPicButton   stopDemoBtn;
 
 	// Shared shortcuts (Column 3 bottom)
 	CMenuPicButton   skinsBtn;
@@ -179,6 +198,10 @@ void CMenuCommandPanel::SwitchTab( int tab )
 	infNadesChk.SetVisibility( t1 );
 	instantRespawnChk.SetVisibility( t1 );
 	resetFunBtn.SetVisibility( t1 );
+	clutchModeChk.SetVisibility( t1 );
+	mvpKitSpin.SetVisibility( t1 );
+	recDemoBtn.SetVisibility( t1 );
+	stopDemoBtn.SetVisibility( t1 );
 }
 
 void CMenuCommandPanel::ToggleBotStop()
@@ -271,6 +294,47 @@ void CMenuCommandPanel::ToggleInfNades()
 void CMenuCommandPanel::ToggleInstantRespawn()
 {
 	EngFuncs::CvarSetValue( "mp_forcerespawn", instantRespawnChk.bChecked ? 1.0f : 0.0f );
+}
+
+void CMenuCommandPanel::ToggleClutchMode()
+{
+	if( clutchModeChk.bChecked )
+		ExecCmd( "cl_clutch_mode 1; bot_chatter off; MP3Volume 0; bgmvolume 0; room_off 1; ignorerad\n" );
+	else
+		ExecCmd( "cl_clutch_mode 0; bot_chatter normal; MP3Volume 0.4; ignorerad\n" );
+}
+
+void CMenuCommandPanel::OnMvpKitChanged()
+{
+	float kit = mvpKitSpin.GetCurrentValue();
+	EngFuncs::CvarSetValue( "cl_mvp_sound", kit );
+	if( kit == 1.0f )
+		PlayLocalSound( "rushvortex/mvp_cyber.wav" );
+	else if( kit == 2.0f )
+		PlayLocalSound( "rushvortex/mvp_tactical.wav" );
+}
+
+void CMenuCommandPanel::StartDemoRecord()
+{
+	time_t now = time( NULL );
+	struct tm *tmInfo = localtime( &now );
+	char cmd[128];
+	if( tmInfo )
+	{
+		snprintf( cmd, sizeof( cmd ), "record rv_%04d%02d%02d_%02d%02d%02d\n",
+			tmInfo->tm_year + 1900, tmInfo->tm_mon + 1, tmInfo->tm_mday,
+			tmInfo->tm_hour, tmInfo->tm_min, tmInfo->tm_sec );
+	}
+	else
+	{
+		snprintf( cmd, sizeof( cmd ), "record rv_match\n" );
+	}
+	ExecCmd( cmd, true );
+}
+
+void CMenuCommandPanel::StopDemoRecord()
+{
+	ExecCmd( "stop\n", true );
 }
 
 void CMenuCommandPanel::_Init()
@@ -478,6 +542,27 @@ void CMenuCommandPanel::_Init()
 		((CMenuCommandPanel*)pExtra)->_VidInit();
 	} );
 
+	// Tab 1 Column 3: Clutch Mode, MVP Sound & 0-Lag Demo Recording
+	int fy3 = 152;
+	clutchModeChk.SetNameAndStatus( "Clutch Focus Mode", "Mute radio, bot chatter & music so you only hear footsteps." );
+	clutchModeChk.SetRect( c3, fy3, 24, 24 ); fy3 += 62;
+	clutchModeChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleClutchMode );
+
+	static CStringArrayModel mvpModel( g_szMvpKits, 3 );
+	mvpKitSpin.SetNameAndStatus( "MVP Round-Win Sound", "Choose sound kit played when your team wins a round." );
+	mvpKitSpin.Setup( &mvpModel );
+	mvpKitSpin.LinkCvar( "cl_mvp_sound", CMenuEditable::CVAR_VALUE );
+	mvpKitSpin.onChanged = VoidCb( &CMenuCommandPanel::OnMvpKitChanged );
+	mvpKitSpin.SetRect( c3, fy3, w, 32 ); fy3 += 52;
+
+	recDemoBtn.SetNameAndStatus( "Start Demo Recording", "Record match to cstrike/rv_*.dem with 0 FPS loss." );
+	recDemoBtn.SetRect( c3, fy3, w, 38 ); fy3 += 46;
+	recDemoBtn.onReleased = VoidCb( &CMenuCommandPanel::StartDemoRecord );
+
+	stopDemoBtn.SetNameAndStatus( "Stop Demo Recording", "Finish & save the active demo recording (stop)." );
+	stopDemoBtn.SetRect( c3, fy3, w, 38 );
+	stopDemoBtn.onReleased = VoidCb( &CMenuCommandPanel::StopDemoRecord );
+
 	// Shared Column 3 bottom shortcuts
 	skinsBtn.SetNameAndStatus( "Open Skin Changer", "Jump directly to weapon skins, knives, gloves & skyboxes." );
 	skinsBtn.SetRect( c3, 418, w, 38 );
@@ -504,6 +589,7 @@ void CMenuCommandPanel::_Init()
 
 	AddItem( bhopSurfChk ); AddItem( lowGravChk ); AddItem( noclipBtn ); AddItem( godBtn ); AddItem( giveWeaponsBtn );
 	AddItem( ffaDmChk ); AddItem( infAmmoChk ); AddItem( infNadesChk ); AddItem( instantRespawnChk ); AddItem( resetFunBtn );
+	AddItem( clutchModeChk ); AddItem( mvpKitSpin ); AddItem( recDemoBtn ); AddItem( stopDemoBtn );
 
 	AddItem( skinsBtn ); AddItem( xhairBtn ); AddItem( closeBtn );
 	SwitchTab( 0 );
@@ -527,6 +613,8 @@ void CMenuCommandPanel::_VidInit()
 	infAmmoChk.bChecked        = ( EngFuncs::GetCvarFloat( "mp_infinite_ammo" ) != 0.0f || EngFuncs::GetCvarFloat( "sv_infinite_ammo" ) != 0.0f );
 	infNadesChk.bChecked       = ( EngFuncs::GetCvarFloat( "mp_infinite_grenades" ) != 0.0f );
 	instantRespawnChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_forcerespawn" ) != 0.0f );
+	clutchModeChk.bChecked     = ( EngFuncs::GetCvarFloat( "cl_clutch_mode" ) != 0.0f );
+	mvpKitSpin.UpdateEditable();
 
 	SwitchTab( curTab );
 }
