@@ -20,9 +20,44 @@ struct WeaponSkinSlot
 	bool        failedLookup;
 };
 
+struct AgentSkinSlot
+{
+	const char *slotKey;     // "terror", "leet", "arctic", "guerilla", "urban", "gsg9", "sas", "gign", "vip"
+	const char *folder;      // "agents_t" or "agents_ct"
+	int         team;        // 1 = T, 2 = CT
+	cvar_t     *cvar;
+	char        cachedAgent[64];
+	model_t    *cachedModel;
+	bool        failedLookup;
+};
+
+static AgentSkinSlot g_AgentSlots[] = {
+	{ "terror",   "agents", 1, NULL, "", NULL, false },
+	{ "leet",     "agents", 1, NULL, "", NULL, false },
+	{ "arctic",   "agents", 1, NULL, "", NULL, false },
+	{ "guerilla", "agents", 1, NULL, "", NULL, false },
+	{ "urban",    "agents", 2, NULL, "", NULL, false },
+	{ "gsg9",     "agents", 2, NULL, "", NULL, false },
+	{ "sas",      "agents", 2, NULL, "", NULL, false },
+	{ "gign",     "agents", 2, NULL, "", NULL, false },
+	{ "vip",      "agents", 2, NULL, "", NULL, false },
+};
+
+static const int NUM_AGENT_SLOTS = (int)( sizeof( g_AgentSlots ) / sizeof( g_AgentSlots[0] ) );
+
 static cvar_t *cl_skin_enable = NULL;
 static cvar_t *cl_glove_skin = NULL;
 static cvar_t *cl_knife_model = NULL;
+static cvar_t *cl_agent_t = NULL;
+static cvar_t *cl_agent_ct = NULL;
+
+static char     g_szCachedAgentT[64] = "";
+static model_t *g_pCachedAgentT = NULL;
+static bool     g_bAgentTFailed = false;
+
+static char     g_szCachedAgentCT[64] = "";
+static model_t *g_pCachedAgentCT = NULL;
+static bool     g_bAgentCTFailed = false;
 
 static char g_szCachedGlove[64] = "";
 static int  g_iGloveTexNum = 0;
@@ -137,6 +172,18 @@ void SkinChanger_ReloadCache( void )
 		g_WeaponSkins[i].cachedModel = NULL;
 		g_WeaponSkins[i].failedLookup = false;
 	}
+	for ( int i = 0; i < NUM_AGENT_SLOTS; i++ )
+	{
+		g_AgentSlots[i].cachedAgent[0] = '\0';
+		g_AgentSlots[i].cachedModel = NULL;
+		g_AgentSlots[i].failedLookup = false;
+	}
+	g_szCachedAgentT[0] = '\0';
+	g_pCachedAgentT = NULL;
+	g_bAgentTFailed = false;
+	g_szCachedAgentCT[0] = '\0';
+	g_pCachedAgentCT = NULL;
+	g_bAgentCTFailed = false;
 	FreeGloveTextures();
 }
 
@@ -151,6 +198,19 @@ void SkinChanger_Init( void )
 	cl_skin_enable = CVAR_CREATE( "cl_skin_enable", "1", FCVAR_ARCHIVE );
 	cl_glove_skin  = CVAR_CREATE( "cl_glove_skin", "default", FCVAR_ARCHIVE );
 	cl_knife_model = CVAR_CREATE( "cl_knife_model", "classic", FCVAR_ARCHIVE );
+	cl_agent_t     = CVAR_CREATE( "cl_agent_t", "default", FCVAR_ARCHIVE );
+	cl_agent_ct    = CVAR_CREATE( "cl_agent_ct", "default", FCVAR_ARCHIVE );
+
+	for ( int i = 0; i < NUM_AGENT_SLOTS; i++ )
+	{
+		char cvarName[64];
+		_snprintf( cvarName, sizeof( cvarName ) - 1, "cl_agent_%s", g_AgentSlots[i].slotKey );
+		cvarName[sizeof( cvarName ) - 1] = '\0';
+		g_AgentSlots[i].cvar = CVAR_CREATE( cvarName, "default", FCVAR_ARCHIVE );
+		g_AgentSlots[i].cachedAgent[0] = '\0';
+		g_AgentSlots[i].cachedModel = NULL;
+		g_AgentSlots[i].failedLookup = false;
+	}
 
 	for ( int i = 0; i < NUM_WEAPON_SKINS; i++ )
 	{
@@ -275,6 +335,108 @@ model_t *SkinChanger_ResolveViewModel( model_t *pOrigModel )
 
 	slot->cachedModel = pLoaded;
 	return pLoaded;
+}
+
+static bool PathContainsCI( const char *haystack, const char *needle )
+{
+	if ( !haystack || !needle || !needle[0] )
+		return false;
+
+	size_t nlen = strlen( needle );
+	for ( const char *p = haystack; *p; p++ )
+	{
+		if ( !strnicmp( p, needle, nlen ) )
+			return true;
+	}
+	return false;
+}
+
+static model_t *LoadAgentModelCached( const char *folder, const char *rawAgent, char *cachedName, model_t **cachedModel, bool *failedFlag )
+{
+	if ( !rawAgent || !rawAgent[0] || !stricmp( rawAgent, "default" ) || !stricmp( rawAgent, "0" ) )
+	{
+		cachedName[0] = '\0';
+		*cachedModel = NULL;
+		*failedFlag = false;
+		return NULL;
+	}
+
+	if ( !IsSafeSkinName( rawAgent ) )
+		return NULL;
+
+	if ( !stricmp( cachedName, rawAgent ) )
+		return (*failedFlag) ? NULL : (*cachedModel);
+
+	strncpy( cachedName, rawAgent, 63 );
+	cachedName[63] = '\0';
+	*cachedModel = NULL;
+	*failedFlag = false;
+
+	char agentPath[192];
+	_snprintf( agentPath, sizeof( agentPath ) - 1, "models/skins/%s/%s.mdl", folder, rawAgent );
+	agentPath[sizeof( agentPath ) - 1] = '\0';
+
+	model_t *pLoaded = NULL;
+	if ( gEngfuncs.CL_LoadModel )
+		pLoaded = gEngfuncs.CL_LoadModel( agentPath, NULL );
+	if ( !pLoaded && IEngineStudio.Mod_ForName )
+		pLoaded = IEngineStudio.Mod_ForName( agentPath, 0 );
+	if ( !pLoaded )
+	{
+		*failedFlag = true;
+		return NULL;
+	}
+
+	*cachedModel = pLoaded;
+	return pLoaded;
+}
+
+model_t *SkinChanger_ResolvePlayerModel( int playerIdx, model_t *pOrigModel )
+{
+	if ( !pOrigModel || !cl_skin_enable || !cl_skin_enable->value )
+		return NULL;
+
+	int matchedTeam = 0;
+
+	// 1. Check per-class player model slot first (terror, leet, arctic, guerilla, urban, gsg9, sas, gign, vip)
+	if ( pOrigModel->name && pOrigModel->name[0] )
+	{
+		for ( int i = 0; i < NUM_AGENT_SLOTS; i++ )
+		{
+			if ( PathContainsCI( pOrigModel->name, g_AgentSlots[i].slotKey ) )
+			{
+				matchedTeam = g_AgentSlots[i].team;
+				if ( g_AgentSlots[i].cvar && g_AgentSlots[i].cvar->string )
+				{
+					model_t *pSlotModel = LoadAgentModelCached(
+						g_AgentSlots[i].folder,
+						g_AgentSlots[i].cvar->string,
+						g_AgentSlots[i].cachedAgent,
+						&g_AgentSlots[i].cachedModel,
+						&g_AgentSlots[i].failedLookup );
+					if ( pSlotModel )
+						return pSlotModel;
+				}
+				break;
+			}
+		}
+	}
+
+	// 2. Fallback to team-wide override (cl_agent_t / cl_agent_ct)
+	int team = 0;
+	if ( playerIdx >= 1 && playerIdx <= MAX_PLAYERS )
+		team = g_PlayerExtraInfo[playerIdx].teamnumber;
+	if ( team != 1 && team != 2 )
+		team = matchedTeam;
+	if ( team != 1 && team != 2 )
+		return NULL;
+
+	if ( team == 1 && cl_agent_t && cl_agent_t->string )
+		return LoadAgentModelCached( "agents", cl_agent_t->string, g_szCachedAgentT, &g_pCachedAgentT, &g_bAgentTFailed );
+	if ( team == 2 && cl_agent_ct && cl_agent_ct->string )
+		return LoadAgentModelCached( "agents", cl_agent_ct->string, g_szCachedAgentCT, &g_pCachedAgentCT, &g_bAgentCTFailed );
+
+	return NULL;
 }
 
 static void EnsureGloveTexturesLoaded( void )

@@ -57,22 +57,19 @@ static cvar_t *cl_modern_killfeed = NULL;
 
 static void KF_DrawRect( float x, float y, float w, float h, int r, int g, int b, int a )
 {
-	if ( !g_iXash || a <= 0 || w <= 0.0f || h <= 0.0f )
+	if ( a <= 0 || w <= 0.0f || h <= 0.0f )
 		return;
-	float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
-	float sx = x * s, sy = y * s, sw = w * s, sh = h * s;
-	gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
-	gEngfuncs.pTriAPI->Brightness( 1.0f );
-	gEngfuncs.pTriAPI->CullFace( TRI_NONE );
-	gRenderAPI.GL_SelectTexture( 0 );
-	gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
-	gEngfuncs.pTriAPI->Color4ub(
-		(unsigned char)bound( 0, r, 255 ),
-		(unsigned char)bound( 0, g, 255 ),
-		(unsigned char)bound( 0, b, 255 ),
-		(unsigned char)bound( 0, a, 255 ) );
-	DrawUtils::Draw2DQuad( sx, sy, sx + sw, sy + sh );
-	gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+	int ix = (int)( x + 0.5f );
+	int iy = (int)( y + 0.5f );
+	int iw = (int)( w + 0.5f );
+	int ih = (int)( h + 0.5f );
+	if ( iw < 1 ) iw = 1;
+	if ( ih < 1 ) ih = 1;
+	FillRGBABlend( ix, iy, iw, ih,
+		bound( 0, r, 255 ),
+		bound( 0, g, 255 ),
+		bound( 0, b, 255 ),
+		bound( 0, a, 255 ) );
 }
 
 static void KF_DrawBorder( float x, float y, float w, float h, int r, int g, int b, int a )
@@ -256,30 +253,19 @@ int CHudDeathNotice :: Draw( float flTime )
 			}
 
 			// Highlight local player's kills with a warm charcoal card & hud_color accent border
-			if ( rgDeathNoticeList[i].bLocalKiller && g_iXash )
+			if ( rgDeathNoticeList[i].bLocalKiller )
 			{
-				float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
 				int padX = 5;
-				float boxX = (float)( x - padX ) * s;
-				float boxY = (float)( y - 1 ) * s;
-				float boxW = (float)( ( ScreenWidth - x ) + padX * 2 ) * s;
-				float boxH = 18.0f * s;
+				float boxX = (float)( x - padX );
+				float boxY = (float)( y - 1 );
+				float boxW = (float)( ( ScreenWidth - x ) + padX * 2 );
+				float boxH = 18.0f;
 				int ar, ag, ab;
 				DrawUtils::UnpackRGB( ar, ag, ab, gHUD.m_iDefaultHUDColor );
 
-				gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
-				gEngfuncs.pTriAPI->Brightness( 1.0f );
-				gEngfuncs.pTriAPI->CullFace( TRI_NONE );
-				gRenderAPI.GL_SelectTexture( 0 );
-				gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
-				gEngfuncs.pTriAPI->Color4ub( 14, 14, 15, 190 );
-				DrawUtils::Draw2DQuad( boxX, boxY, boxX + boxW, boxY + boxH );
-				gEngfuncs.pTriAPI->Color4ub( (unsigned char)ar, (unsigned char)ag, (unsigned char)ab, 235 );
-				DrawUtils::Draw2DQuad( boxX, boxY, boxX + boxW, boxY + 1.0f );
-				DrawUtils::Draw2DQuad( boxX, boxY + boxH - 1.0f, boxX + boxW, boxY + boxH );
-				DrawUtils::Draw2DQuad( boxX, boxY, boxX + 2.0f, boxY + boxH );
-				DrawUtils::Draw2DQuad( boxX + boxW - 1.0f, boxY, boxX + boxW, boxY + boxH );
-				gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+				KF_DrawRect( boxX, boxY, boxW, boxH, 14, 14, 15, 185 );
+				KF_DrawBorder( boxX, boxY, boxW, boxH, ar, ag, ab, 230 );
+				KF_DrawRect( boxX, boxY, 2.0f, boxH, ar, ag, ab, 245 );
 			}
 
 			if ( !rgDeathNoticeList[i].bSuicide )

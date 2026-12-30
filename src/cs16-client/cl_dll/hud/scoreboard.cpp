@@ -132,22 +132,19 @@ static cvar_t *cl_modern_scoreboard = NULL;
 
 static void SB_DrawRect( float x, float y, float w, float h, int r, int g, int b, int a )
 {
-	if ( !g_iXash || a <= 0 || w <= 0.0f || h <= 0.0f )
+	if ( a <= 0 || w <= 0.0f || h <= 0.0f )
 		return;
-	float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
-	float sx = x * s, sy = y * s, sw = w * s, sh = h * s;
-	gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
-	gEngfuncs.pTriAPI->Brightness( 1.0f );
-	gEngfuncs.pTriAPI->CullFace( TRI_NONE );
-	gRenderAPI.GL_SelectTexture( 0 );
-	gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
-	gEngfuncs.pTriAPI->Color4ub(
-		(unsigned char)bound( 0, r, 255 ),
-		(unsigned char)bound( 0, g, 255 ),
-		(unsigned char)bound( 0, b, 255 ),
-		(unsigned char)bound( 0, a, 255 ) );
-	DrawUtils::Draw2DQuad( sx, sy, sx + sw, sy + sh );
-	gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+	int ix = (int)( x + 0.5f );
+	int iy = (int)( y + 0.5f );
+	int iw = (int)( w + 0.5f );
+	int ih = (int)( h + 0.5f );
+	if ( iw < 1 ) iw = 1;
+	if ( ih < 1 ) ih = 1;
+	FillRGBABlend( ix, iy, iw, ih,
+		bound( 0, r, 255 ),
+		bound( 0, g, 255 ),
+		bound( 0, b, 255 ),
+		bound( 0, a, 255 ) );
 }
 
 static void SB_DrawBorder( float x, float y, float w, float h, int r, int g, int b, int a )

@@ -33,6 +33,7 @@
 
 #include "studio_util.h"
 #include "r_studioint.h"
+#include "skin_changer.h"
 
 #include "StudioModelRenderer.h"
 #include "GameStudioModelRenderer.h"
@@ -870,6 +871,12 @@ int CGameStudioModelRenderer::_StudioDrawPlayer(int flags, entity_state_t *pplay
 	if( !m_pRenderModel )
 	{
 		return 0;
+	}
+
+	{
+		model_t *pCustomAgent = SkinChanger_ResolvePlayerModel( pplayer->number, m_pRenderModel );
+		if( pCustomAgent )
+			m_pRenderModel = pCustomAgent;
 	}
 
 	m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata(m_pRenderModel);

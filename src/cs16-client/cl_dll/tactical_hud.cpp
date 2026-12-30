@@ -116,31 +116,17 @@ static void DrawAlphaRect( float x, float y, float w, float h, int r, int g, int
 	if ( a <= 0 || w <= 0.0f || h <= 0.0f )
 		return;
 
-	if ( g_iXash )
-	{
-		float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
-		float sx = x * s;
-		float sy = y * s;
-		float sw = w * s;
-		float sh = h * s;
-
-		gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
-		gEngfuncs.pTriAPI->Brightness( 1.0f );
-		gEngfuncs.pTriAPI->CullFace( TRI_NONE );
-		gRenderAPI.GL_SelectTexture( 0 );
-		gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
-		gEngfuncs.pTriAPI->Color4ub(
-			(unsigned char)bound( 0, r, 255 ),
-			(unsigned char)bound( 0, g, 255 ),
-			(unsigned char)bound( 0, b, 255 ),
-			(unsigned char)bound( 0, a, 255 ) );
-		DrawUtils::Draw2DQuad( sx, sy, sx + sw, sy + sh );
-		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
-	}
-	else
-	{
-		FillRGBABlend( (int)x, (int)y, (int)w, (int)h, r, g, b, a );
-	}
+	int ix = (int)( x + 0.5f );
+	int iy = (int)( y + 0.5f );
+	int iw = (int)( w + 0.5f );
+	int ih = (int)( h + 0.5f );
+	if ( iw < 1 ) iw = 1;
+	if ( ih < 1 ) ih = 1;
+	FillRGBABlend( ix, iy, iw, ih,
+		bound( 0, r, 255 ),
+		bound( 0, g, 255 ),
+		bound( 0, b, 255 ),
+		bound( 0, a, 255 ) );
 }
 
 static void DrawBorderRect( float x, float y, float w, float h, int r, int g, int b, int a )
@@ -164,11 +150,9 @@ static void DrawDiagSegment( float x0, float y0, float x1, float y1, float halfT
 
 	if ( g_iXash )
 	{
-		gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
+		gEngfuncs.pTriAPI->RenderMode( kRenderTransColor );
 		gEngfuncs.pTriAPI->Brightness( 1.0f );
 		gEngfuncs.pTriAPI->CullFace( TRI_NONE );
-		gRenderAPI.GL_SelectTexture( 0 );
-		gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
 		gEngfuncs.pTriAPI->Color4ub(
 			(unsigned char)bound( 0, r, 255 ),
 			(unsigned char)bound( 0, g, 255 ),
@@ -297,11 +281,9 @@ static void DrawTaperedDamageArc( float cx, float cy, float radius, float center
 		return;
 
 	const int segs = 10;
-	gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
+	gEngfuncs.pTriAPI->RenderMode( kRenderTransColor );
 	gEngfuncs.pTriAPI->Brightness( 1.0f );
 	gEngfuncs.pTriAPI->CullFace( TRI_NONE );
-	gRenderAPI.GL_SelectTexture( 0 );
-	gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
 	gEngfuncs.pTriAPI->Color4ub(
 		(unsigned char)bound( 0, r, 255 ),
 		(unsigned char)bound( 0, g, 255 ),
@@ -918,29 +900,12 @@ void TacticalHUD_DrawOverlays( float flTime )
 		}
 	}
 
-	// --- Top-Left Compact FPS + rushVORTEX Badge (below radar) ---
-	if ( cl_hud_stats && cl_hud_stats->value )
-	{
-		char statsBuf[64];
-		_snprintf( statsBuf, sizeof( statsBuf ) - 1, "%d FPS  |  rushVORTEX", (int)( g_flSmoothFPS + 0.5f ) );
-		statsBuf[sizeof( statsBuf ) - 1] = '\0';
+	// --- Top-Left Unified Info Stack (below radar, zero duplicate FPS boxes) ---
+	int topLeftY = isModern ? 150 : 12;
+	const bool showPerf = ( cl_perf_overlay && cl_perf_overlay->value != 0.0f );
+	const bool showBrand = ( cl_hud_stats && cl_hud_stats->value != 0.0f );
 
-		int tw = DrawUtils::ConsoleStringLen( statsBuf );
-		int boxW = tw + 20;
-		int boxH = 20;
-		int bx = 12;
-		int by = isModern ? 150 : 12;
-
-		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 195 );
-		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 175 );
-		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
-
-		DrawUtils::SetConsoleTextColor( 0.90f, 0.93f, 0.97f );
-		DrawUtils::DrawConsoleString( bx + 10, by + 3, statsBuf );
-	}
-
-	// --- Toggleable Live Performance Overlay (FPS | Frame Time ms | Ping ms) ---
-	if ( cl_perf_overlay && cl_perf_overlay->value )
+	if ( showPerf )
 	{
 		int pingMs = 0;
 		cl_entity_t *localEnt = gEngfuncs.GetLocalPlayer();
@@ -952,26 +917,50 @@ void TacticalHUD_DrawOverlays( float flTime )
 		if ( pingMs < 0 ) pingMs = 0;
 
 		int fpsInt = (int)( g_flSmoothFPS + 0.5f );
-		char perfBuf[96];
-		_snprintf( perfBuf, sizeof( perfBuf ) - 1, "%d FPS  |  %.1f ms  |  %d PING", fpsInt, g_flSmoothFrameMs, pingMs );
+		char perfBuf[112];
+		if ( showBrand )
+			_snprintf( perfBuf, sizeof( perfBuf ) - 1, "%d FPS  |  %.1f ms  |  %d PING  |  rushVORTEX", fpsInt, g_flSmoothFrameMs, pingMs );
+		else
+			_snprintf( perfBuf, sizeof( perfBuf ) - 1, "%d FPS  |  %.1f ms  |  %d PING", fpsInt, g_flSmoothFrameMs, pingMs );
 		perfBuf[sizeof( perfBuf ) - 1] = '\0';
 
 		int tw = DrawUtils::ConsoleStringLen( perfBuf );
 		int boxW = tw + 20;
 		int boxH = 20;
 		int bx = 12;
-		int by = ( isModern ? 150 : 12 ) + ( ( cl_hud_stats && cl_hud_stats->value ) ? 24 : 0 );
+		int by = topLeftY;
 
 		int ar = 34, ag = 197, ab = 94; // Emerald (>= 120 FPS)
 		if ( fpsInt < 60 )       { ar = 239; ag = 68;  ab = 68;  } // Red
 		else if ( fpsInt < 120 ) { ar = 245; ag = 166; ab = 35;  } // Amber
 
-		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 205 );
-		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 175 );
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 195 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 165 );
 		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, ar, ag, ab, 255 );
 
 		DrawUtils::SetConsoleTextColor( 0.88f, 0.94f, 0.98f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, perfBuf );
+		topLeftY += 24;
+	}
+	else if ( showBrand )
+	{
+		char statsBuf[64];
+		_snprintf( statsBuf, sizeof( statsBuf ) - 1, "%d FPS  |  rushVORTEX", (int)( g_flSmoothFPS + 0.5f ) );
+		statsBuf[sizeof( statsBuf ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( statsBuf );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = topLeftY;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 195 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 165 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
+
+		DrawUtils::SetConsoleTextColor( 0.90f, 0.93f, 0.97f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, statsBuf );
+		topLeftY += 24;
 	}
 
 	// --- Clutch Focus Mode Indicator Pill ---
@@ -982,15 +971,14 @@ void TacticalHUD_DrawOverlays( float flTime )
 		int boxW = tw + 20;
 		int boxH = 20;
 		int bx = 12;
-		int by = ( isModern ? 150 : 12 )
-			+ ( ( cl_hud_stats && cl_hud_stats->value ) ? 24 : 0 )
-			+ ( ( cl_perf_overlay && cl_perf_overlay->value ) ? 24 : 0 );
+		int by = topLeftY;
 
-		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 32, 22, 10, 210 );
-		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 220 );
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 32, 22, 10, 195 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 210 );
 		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
 		DrawUtils::SetConsoleTextColor( 1.0f, 0.82f, 0.35f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, cTxt );
+		topLeftY += 24;
 	}
 
 	// --- Toggleable Live K/D & HS% Counter ---
@@ -1023,20 +1011,19 @@ void TacticalHUD_DrawOverlays( float flTime )
 		int boxW = tw + 20;
 		int boxH = 20;
 		int bx = 12;
-		int by = ( isModern ? 150 : 12 )
-			+ ( ( cl_hud_stats && cl_hud_stats->value ) ? 24 : 0 )
-			+ ( ( cl_perf_overlay && cl_perf_overlay->value ) ? 24 : 0 )
-			+ ( ( cl_clutch_mode && cl_clutch_mode->value > 0.0f ) ? 24 : 0 );
+		int by = topLeftY;
 
-		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 205 );
-		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 175 );
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 195 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 165 );
 		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 56, 189, 248, 255 );
 		DrawUtils::SetConsoleTextColor( 0.85f, 0.94f, 1.0f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, kdBuf );
+		topLeftY += 24;
 	}
 
 	// --- Round Win MVP Banner ---
-	if ( g_flMvpBannerEnd > flTime )
+	const bool showMvpBanner = ( g_flMvpBannerEnd > flTime );
+	if ( showMvpBanner )
 	{
 		const char *mTxt = "ROUND WON  |  MVP";
 		int tw = DrawUtils::ConsoleStringLen( mTxt );
@@ -1045,8 +1032,8 @@ void TacticalHUD_DrawOverlays( float flTime )
 		int bx = ( ScreenWidth - boxW ) / 2;
 		int by = 66;
 
-		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 18, 28, 215 );
-		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 230 );
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 18, 28, 210 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 245, 166, 35, 225 );
 		DrawAlphaRect( (float)bx, (float)by, (float)boxW, 2.0f, 245, 166, 35, 255 );
 		DrawUtils::SetConsoleTextColor( 1.0f, 0.84f, 0.38f );
 		DrawUtils::DrawConsoleString( bx + 18, by + 5, mTxt );
@@ -1308,7 +1295,7 @@ void TacticalHUD_DrawOverlays( float flTime )
 		int bw = tw + 44;
 		int bh = 28;
 		int bx = ( ScreenWidth - bw ) / 2;
-		int by = g_bInClutch ? 72 : 64;
+		int by = showMvpBanner ? 96 : ( g_bInClutch ? 72 : 64 );
 
 		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 11, 14, 20, (int)( a * 0.92f ) );
 		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, 245, 166, 35, a );

@@ -89,7 +89,7 @@ static void PrettifyName( const char *raw, char *out, size_t outSize )
 	out[o] = '\0';
 }
 
-// --- Live 3D Viewmodel / Glove Preview Widget ---
+// --- Live 3D Viewmodel / Glove / Agent Preview Widget ---
 class CMenuWeaponModelView : public CMenuBaseItem
 {
 public:
@@ -98,6 +98,7 @@ public:
 	{
 		memset( &refdef, 0, sizeof( refdef ) );
 		szModelPath[0] = '\0';
+		szLoadedModelPath[0] = '\0';
 		szPicPath[0] = '\0';
 		refdef.fov_x = 65.0f;
 	}
@@ -112,6 +113,7 @@ public:
 	void ResetView();
 
 	char szModelPath[256];
+	char szLoadedModelPath[256];
 	char szPicPath[256];
 	HIMAGE hPreviewPic;
 	ref_viewpass_t refdef;
@@ -119,11 +121,15 @@ public:
 
 private:
 	void CalcFov();
+	void ApplyEntityDefaults( bool isAgent );
 	bool dragActive;
 	int prevX, prevY;
 	float yawOffset, pitchOffset;
 	bool rendering;
 };
+
+static bool IsKnifeOrGlovePath( const char *path );
+static bool IsAgentPath( const char *path );
 
 void CMenuWeaponModelView::CalcFov()
 {
@@ -140,6 +146,43 @@ void CMenuWeaponModelView::ResetView()
 	pitchOffset = 0.0f;
 }
 
+void CMenuWeaponModelView::ApplyEntityDefaults( bool isAgent )
+{
+	if( !ent )
+		return;
+
+	memset( &ent->curstate, 0, sizeof( ent->curstate ) );
+	memset( &ent->latched, 0, sizeof( ent->latched ) );
+	ent->index = 0;
+	ent->player = false;
+	ent->curstate.number = 1;
+	ent->curstate.body = 0;
+	ent->curstate.skin = 0;
+	ent->curstate.scale = 1.0f;
+	ent->curstate.frame = 0.0f;
+	ent->curstate.framerate = 1.0f;
+	ent->curstate.animtime = gpGlobals->time;
+	ent->curstate.sequence = isAgent ? 1 : 0;
+	ent->curstate.effects = EF_FULLBRIGHT;
+	ent->curstate.rendermode = kRenderNormal;
+	ent->curstate.renderamt = 255;
+
+	for( int i = 0; i < 4; i++ )
+	{
+		ent->curstate.controller[i] = 127;
+		ent->latched.prevcontroller[i] = 127;
+	}
+	for( int i = 0; i < 2; i++ )
+	{
+		ent->curstate.blending[i] = 127;
+		ent->latched.prevblending[i] = 127;
+	}
+	ent->latched.prevsequence = ent->curstate.sequence;
+	ent->latched.prevframe = 0.0f;
+	ent->latched.prevanimtime = gpGlobals->time;
+	ent->latched.sequencetime = gpGlobals->time;
+}
+
 void CMenuWeaponModelView::SetModelPath( const char *path )
 {
 	szPicPath[0] = '\0';
@@ -150,18 +193,26 @@ void CMenuWeaponModelView::SetModelPath( const char *path )
 	else
 		Q_strncpy( szModelPath, path, sizeof( szModelPath ) );
 
+	if( !ent )
+		ent = EngFuncs::GetPlayerModel();
+
 	if( ent && szModelPath[0] )
 	{
+		bool isAgent = IsAgentPath( szModelPath );
+		ApplyEntityDefaults( isAgent );
 		EngFuncs::SetModel( ent, szModelPath );
-		ent->curstate.sequence = 0;
-		ent->curstate.frame = 0.0f;
-		ent->curstate.animtime = gpGlobals->time;
+		Q_strncpy( szLoadedModelPath, szModelPath, sizeof( szLoadedModelPath ) );
+	}
+	else
+	{
+		szLoadedModelPath[0] = '\0';
 	}
 }
 
 void CMenuWeaponModelView::SetPreviewImage( const char *picPath )
 {
 	szModelPath[0] = '\0';
+	szLoadedModelPath[0] = '\0';
 	if( !picPath || !picPath[0] )
 	{
 		szPicPath[0] = '\0';
@@ -184,23 +235,16 @@ void CMenuWeaponModelView::VidInit()
 	CalcFov();
 
 	ent = EngFuncs::GetPlayerModel();
+	szLoadedModelPath[0] = '\0';
 	if( ent )
 	{
-		memset( &ent->curstate, 0, sizeof( ent->curstate ) );
-		memset( &ent->latched, 0, sizeof( ent->latched ) );
-		ent->index = 0;
-		ent->player = false;
-		ent->curstate.number = 1;
-		ent->curstate.scale = 1.0f;
-		ent->curstate.framerate = 1.0f;
-		ent->curstate.animtime = gpGlobals->time;
-		ent->curstate.sequence = 0;
-		ent->curstate.effects |= EF_FULLBRIGHT;
-		ent->curstate.rendermode = kRenderNormal;
-		ent->curstate.renderamt = 255;
-
+		bool isAgent = IsAgentPath( szModelPath );
+		ApplyEntityDefaults( isAgent );
 		if( szModelPath[0] )
+		{
 			EngFuncs::SetModel( ent, szModelPath );
+			Q_strncpy( szLoadedModelPath, szModelPath, sizeof( szLoadedModelPath ) );
+		}
 	}
 }
 
@@ -233,6 +277,19 @@ static bool IsKnifeOrGlovePath( const char *path )
 	for( const char *p = path; *p; p++ )
 	{
 		if( !strnicmp( p, "knife", 5 ) || !strnicmp( p, "skins/gloves", 12 ) || !strnicmp( p, "skins\\gloves", 12 ) )
+			return true;
+	}
+	return false;
+}
+
+static bool IsAgentPath( const char *path )
+{
+	if( !path || !path[0] )
+		return false;
+	for( const char *p = path; *p; p++ )
+	{
+		if( !strnicmp( p, "skins/agents", 12 ) || !strnicmp( p, "skins\\agents", 12 ) ||
+		    !strnicmp( p, "models/player/", 14 ) || !strnicmp( p, "models\\player\\", 14 ) )
 			return true;
 	}
 	return false;
@@ -287,31 +344,61 @@ void CMenuWeaponModelView::Draw()
 		CalcFov();
 
 		EngFuncs::ClearScene();
-		EngFuncs::SetModel( ent, szModelPath );
+
+		bool isAgent = IsAgentPath( szModelPath );
+		if( !ent->model || stricmp( szLoadedModelPath, szModelPath ) != 0 )
+		{
+			ApplyEntityDefaults( isAgent );
+			EngFuncs::SetModel( ent, szModelPath );
+			Q_strncpy( szLoadedModelPath, szModelPath, sizeof( szLoadedModelPath ) );
+		}
 
 		ent->player = false;
-		ent->curstate.sequence = 0;
-		ent->curstate.effects |= EF_FULLBRIGHT;
+		ent->curstate.effects = EF_FULLBRIGHT;
 		ent->curstate.rendermode = kRenderNormal;
 		ent->curstate.renderamt = 255;
 
 		float swayYaw = dragActive ? 0.0f : sinf( uiStatic.realTime * 0.0014f ) * 10.0f;
-		if( IsKnifeOrGlovePath( szModelPath ) )
+		if( isAgent )
 		{
+			ent->curstate.sequence = 1;
+			ent->curstate.framerate = 1.0f;
+			ent->origin[0] = ent->curstate.origin[0] = 88.0f;
+			ent->origin[1] = ent->curstate.origin[1] = 0.0f;
+			ent->origin[2] = ent->curstate.origin[2] = -2.0f;
+			ent->angles[0] = ent->curstate.angles[0] = pitchOffset;
+			ent->angles[1] = ent->curstate.angles[1] = 180.0f + yawOffset + swayYaw;
+			ent->angles[2] = ent->curstate.angles[2] = 0.0f;
+		}
+		else if( IsKnifeOrGlovePath( szModelPath ) )
+		{
+			ent->curstate.sequence = 0;
 			ent->origin[0] = ent->curstate.origin[0] = 10.5f;
 			ent->origin[1] = ent->curstate.origin[1] = 0.0f;
 			ent->origin[2] = ent->curstate.origin[2] = -3.4f;
+			ent->angles[0] = ent->curstate.angles[0] = pitchOffset;
+			ent->angles[1] = ent->curstate.angles[1] = yawOffset + swayYaw;
+			ent->angles[2] = ent->curstate.angles[2] = 0.0f;
 		}
 		else
 		{
+			ent->curstate.sequence = 0;
 			ent->origin[0] = ent->curstate.origin[0] = 6.0f;
 			ent->origin[1] = ent->curstate.origin[1] = 0.0f;
 			ent->origin[2] = ent->curstate.origin[2] = -0.8f;
+			ent->angles[0] = ent->curstate.angles[0] = pitchOffset;
+			ent->angles[1] = ent->curstate.angles[1] = yawOffset + swayYaw;
+			ent->angles[2] = ent->curstate.angles[2] = 0.0f;
 		}
 
-		ent->angles[0] = ent->curstate.angles[0] = pitchOffset;
-		ent->angles[1] = ent->curstate.angles[1] = yawOffset + swayYaw;
-		ent->angles[2] = ent->curstate.angles[2] = 0.0f;
+		// Prevent studio interpolation glitches when switching models or tabs
+		ent->latched.prevorigin[0] = ent->origin[0];
+		ent->latched.prevorigin[1] = ent->origin[1];
+		ent->latched.prevorigin[2] = ent->origin[2];
+		ent->latched.prevangles[0] = ent->angles[0];
+		ent->latched.prevangles[1] = ent->angles[1];
+		ent->latched.prevangles[2] = ent->angles[2];
+		ent->latched.prevsequence = ent->curstate.sequence;
 
 		rendering = true;
 		if( ent->model )
@@ -642,19 +729,134 @@ public:
 	}
 };
 
+struct AgentTeamEntry
+{
+	const char *folder;
+	const char *displayName;
+	const char *cvarName;
+	const char *defaultModel;
+};
+
+static const AgentTeamEntry g_AgentTeams[] = {
+	{ "agents", "T #1 Phoenix",       "cl_agent_terror",   "models/player/terror/terror.mdl" },
+	{ "agents", "T #2 Elite Crew",    "cl_agent_leet",     "models/player/leet/leet.mdl" },
+	{ "agents", "T #3 Arctic",        "cl_agent_arctic",   "models/player/arctic/arctic.mdl" },
+	{ "agents", "T #4 Guerilla",      "cl_agent_guerilla", "models/player/guerilla/guerilla.mdl" },
+	{ "agents", "T (All Override)",   "cl_agent_t",        "models/player/terror/terror.mdl" },
+	{ "agents", "CT #1 SEAL Team 6",  "cl_agent_urban",    "models/player/urban/urban.mdl" },
+	{ "agents", "CT #2 GSG-9",        "cl_agent_gsg9",     "models/player/gsg9/gsg9.mdl" },
+	{ "agents", "CT #3 SAS",          "cl_agent_sas",      "models/player/sas/sas.mdl" },
+	{ "agents", "CT #4 GIGN",         "cl_agent_gign",     "models/player/gign/gign.mdl" },
+	{ "agents", "CT #5 VIP",          "cl_agent_vip",      "models/player/vip/vip.mdl" },
+	{ "agents", "CT (All Override)",  "cl_agent_ct",       "models/player/urban/urban.mdl" },
+};
+
+static const int NUM_AGENT_TEAMS = (int)( sizeof( g_AgentTeams ) / sizeof( g_AgentTeams[0] ) );
+
+class CAgentTeamsListModel : public CMenuBaseModel
+{
+public:
+	void Update() override { }
+	int GetColumns() const override { return 2; }
+	int GetRows() const override { return NUM_AGENT_TEAMS; }
+	const char *GetCellText( int line, int column ) override
+	{
+		if( line < 0 || line >= NUM_AGENT_TEAMS ) return "";
+		if( column == 0 ) return g_AgentTeams[line].displayName;
+		const char *cur = EngFuncs::GetCvarString( g_AgentTeams[line].cvarName );
+		PrettifyName( cur, buf, sizeof( buf ) );
+		return buf;
+	}
+private:
+	char buf[96];
+};
+
+class CAgentsListModel : public CMenuBaseModel
+{
+public:
+	struct Entry
+	{
+		char id[64];
+		char display[96];
+	};
+
+	CUtlVector<Entry> entries;
+	char activeCvar[32];
+
+	CAgentsListModel()
+	{
+		Q_strncpy( activeCvar, "cl_agent_t", sizeof( activeCvar ) );
+	}
+
+	void RefreshForTeam( int teamIdx )
+	{
+		entries.RemoveAll();
+
+		Entry def;
+		Q_strncpy( def.id, "default", sizeof( def.id ) );
+		Q_strncpy( def.display, "Default (Original)", sizeof( def.display ) );
+		entries.AddToTail( def );
+
+		if( teamIdx < 0 || teamIdx >= NUM_AGENT_TEAMS )
+			return;
+
+		Q_strncpy( activeCvar, g_AgentTeams[teamIdx].cvarName, sizeof( activeCvar ) );
+
+		char pattern[160];
+		snprintf( pattern, sizeof( pattern ), "models/skins/%s/*.mdl", g_AgentTeams[teamIdx].folder );
+
+		int numFiles = 0;
+		char **files = EngFuncs::GetFilesList( pattern, &numFiles, 1 );
+		if( !files )
+			return;
+
+		for( int i = 0; i < numFiles; i++ )
+		{
+			if( !files[i] ) continue;
+			const char *base = files[i];
+			for( const char *p = files[i]; *p; p++ )
+				if( *p == '/' || *p == '\\' ) base = p + 1;
+
+			Entry e;
+			Q_strncpy( e.id, base, sizeof( e.id ) );
+			char *dot = strrchr( e.id, '.' );
+			if( dot ) *dot = '\0';
+			if( !e.id[0] || !stricmp( e.id, "default" ) ) continue;
+			PrettifyName( e.id, e.display, sizeof( e.display ) );
+			entries.AddToTail( e );
+		}
+	}
+
+	void Update() override { }
+	int GetColumns() const override { return 2; }
+	int GetRows() const override { return entries.Count(); }
+	const char *GetCellText( int line, int column ) override
+	{
+		if( line < 0 || line >= entries.Count() ) return "";
+		if( column == 0 ) return entries[line].display;
+		const char *cur = EngFuncs::GetCvarString( activeCvar );
+		if( ( !cur || !cur[0] ) && !stricmp( entries[line].id, "default" ) )
+			return "EQUIPPED";
+		if( cur && !stricmp( cur, entries[line].id ) )
+			return "EQUIPPED";
+		return "";
+	}
+};
+
 // --- Main Skin & Glove Changer Menu ---
 enum SkinTab
 {
 	TAB_WEAPONS  = 0,
 	TAB_KNIVES   = 1,
 	TAB_GLOVES   = 2,
-	TAB_SKYBOXES = 3,
+	TAB_AGENTS   = 3,
+	TAB_SKYBOXES = 4,
 };
 
 class CMenuSkinChanger : public CMenuFramework
 {
 public:
-	CMenuSkinChanger() : CMenuFramework( "CMenuSkinChanger" ), curWeaponIdx( 0 ), curSkinIdx( 0 ), curKnifeModelIdx( 0 ), activeTab( TAB_WEAPONS ) { }
+	CMenuSkinChanger() : CMenuFramework( "CMenuSkinChanger" ), curWeaponIdx( 0 ), curSkinIdx( 0 ), curKnifeModelIdx( 0 ), curAgentTeamIdx( 0 ), activeTab( TAB_WEAPONS ) { }
 
 private:
 	void _Init() override;
@@ -666,11 +868,14 @@ private:
 	void OnKnifeModelSelected( bool applyCvar );
 	void OnKnifeSelected( bool applyCvar );
 	void OnGloveSelected( bool applyCvar );
+	void OnAgentTeamSelected();
+	void OnAgentSelected( bool applyCvar );
 	void OnSkyboxSelected( bool applyCvar );
 	void ResetCurrentWeapon();
 	void ResetAllWeapons();
 	void ResetKnife();
 	void ResetGloves();
+	void ResetAgent();
 	void ResetSkybox();
 	void ResetPreviewAngle();
 
@@ -678,6 +883,7 @@ private:
 	CMenuPicButton weaponsTabBtn;
 	CMenuPicButton knivesTabBtn;
 	CMenuPicButton glovesTabBtn;
+	CMenuPicButton agentsTabBtn;
 	CMenuPicButton skyTabBtn;
 
 	CMenuTable weaponsTable;
@@ -685,6 +891,8 @@ private:
 	CMenuTable knifeModelsTable;
 	CMenuTable knivesTable;
 	CMenuTable glovesTable;
+	CMenuTable agentTeamsTable;
+	CMenuTable agentsTable;
 	CMenuTable skyboxesTable;
 	CMenuWeaponModelView preview;
 
@@ -698,11 +906,14 @@ private:
 	CKnifeModelsListModel knifeModelsModel;
 	CKnivesListModel knivesModel;
 	CGlovesListModel glovesModel;
+	CAgentTeamsListModel agentTeamsModel;
+	CAgentsListModel agentsModel;
 	CSkyboxesListModel skyboxesModel;
 
 	int curWeaponIdx;
 	int curSkinIdx;
 	int curKnifeModelIdx;
+	int curAgentTeamIdx;
 	SkinTab activeTab;
 };
 
@@ -712,6 +923,7 @@ void CMenuSkinChanger::SwitchTab( SkinTab tab )
 	weaponsTabBtn.bSelected = ( activeTab == TAB_WEAPONS );
 	knivesTabBtn.bSelected  = ( activeTab == TAB_KNIVES );
 	glovesTabBtn.bSelected  = ( activeTab == TAB_GLOVES );
+	agentsTabBtn.bSelected  = ( activeTab == TAB_AGENTS );
 	skyTabBtn.bSelected     = ( activeTab == TAB_SKYBOXES );
 
 	weaponsTable.SetVisibility( activeTab == TAB_WEAPONS );
@@ -719,6 +931,8 @@ void CMenuSkinChanger::SwitchTab( SkinTab tab )
 	knifeModelsTable.SetVisibility( activeTab == TAB_KNIVES );
 	knivesTable.SetVisibility( activeTab == TAB_KNIVES );
 	glovesTable.SetVisibility( activeTab == TAB_GLOVES );
+	agentTeamsTable.SetVisibility( activeTab == TAB_AGENTS );
+	agentsTable.SetVisibility( activeTab == TAB_AGENTS );
 	skyboxesTable.SetVisibility( activeTab == TAB_SKYBOXES );
 	resetViewBtn.SetVisibility( activeTab != TAB_SKYBOXES );
 
@@ -755,6 +969,14 @@ void CMenuSkinChanger::SwitchTab( SkinTab tab )
 		glovesTable.SetCurrentIndex( match );
 		resetWeaponBtn.SetNameAndStatus( "Reset Gloves", "Revert to original CS 1.6 gloves." );
 		OnGloveSelected( false );
+	}
+	else if( activeTab == TAB_AGENTS )
+	{
+		if( curAgentTeamIdx < 0 || curAgentTeamIdx >= NUM_AGENT_TEAMS )
+			curAgentTeamIdx = 0;
+		agentTeamsTable.SetCurrentIndex( curAgentTeamIdx );
+		resetWeaponBtn.SetNameAndStatus( "Reset Agent", "Revert selected team to default player models." );
+		OnAgentTeamSelected();
 	}
 	else if( activeTab == TAB_SKYBOXES )
 	{
@@ -898,6 +1120,54 @@ void CMenuSkinChanger::OnGloveSelected( bool applyCvar )
 	preview.SetModelPath( modelPath );
 }
 
+void CMenuSkinChanger::OnAgentTeamSelected()
+{
+	if( activeTab != TAB_AGENTS ) return;
+	int idx = agentTeamsTable.GetCurrentIndex();
+	if( idx < 0 || idx >= NUM_AGENT_TEAMS ) return;
+	curAgentTeamIdx = idx;
+
+	agentsModel.RefreshForTeam( curAgentTeamIdx );
+
+	const char *equipped = EngFuncs::GetCvarString( g_AgentTeams[curAgentTeamIdx].cvarName );
+	int matchRow = 0;
+	if( equipped && equipped[0] )
+	{
+		for( int i = 0; i < agentsModel.entries.Count(); i++ )
+		{
+			if( !stricmp( agentsModel.entries[i].id, equipped ) )
+			{
+				matchRow = i;
+				break;
+			}
+		}
+	}
+	agentsTable.SetCurrentIndex( matchRow );
+	OnAgentSelected( false );
+}
+
+void CMenuSkinChanger::OnAgentSelected( bool applyCvar )
+{
+	if( activeTab != TAB_AGENTS ) return;
+	int aIdx = agentsTable.GetCurrentIndex();
+	if( aIdx < 0 || aIdx >= agentsModel.entries.Count() ) return;
+	if( curAgentTeamIdx < 0 || curAgentTeamIdx >= NUM_AGENT_TEAMS ) return;
+
+	const AgentTeamEntry &team = g_AgentTeams[curAgentTeamIdx];
+	const CAgentsListModel::Entry &agent = agentsModel.entries[aIdx];
+
+	if( applyCvar )
+		EngFuncs::CvarSetString( team.cvarName, agent.id );
+
+	char modelPath[256];
+	if( !stricmp( agent.id, "default" ) )
+		snprintf( modelPath, sizeof( modelPath ), "%s", team.defaultModel );
+	else
+		snprintf( modelPath, sizeof( modelPath ), "models/skins/%s/%s.mdl", team.folder, agent.id );
+
+	preview.SetModelPath( modelPath );
+}
+
 void CMenuSkinChanger::OnSkyboxSelected( bool applyCvar )
 {
 	int sIdx = skyboxesTable.GetCurrentIndex();
@@ -936,6 +1206,11 @@ void CMenuSkinChanger::ResetCurrentWeapon()
 		ResetGloves();
 		return;
 	}
+	if( activeTab == TAB_AGENTS )
+	{
+		ResetAgent();
+		return;
+	}
 	if( activeTab == TAB_SKYBOXES )
 	{
 		ResetSkybox();
@@ -963,6 +1238,14 @@ void CMenuSkinChanger::ResetGloves()
 	OnGloveSelected( false );
 }
 
+void CMenuSkinChanger::ResetAgent()
+{
+	if( curAgentTeamIdx < 0 || curAgentTeamIdx >= NUM_AGENT_TEAMS ) return;
+	EngFuncs::CvarSetString( g_AgentTeams[curAgentTeamIdx].cvarName, "default" );
+	agentsTable.SetCurrentIndex( 0 );
+	OnAgentSelected( false );
+}
+
 void CMenuSkinChanger::ResetSkybox()
 {
 	EngFuncs::CvarSetString( "cl_custom_sky", "default" );
@@ -976,6 +1259,8 @@ void CMenuSkinChanger::ResetAllWeapons()
 		EngFuncs::CvarSetString( g_SkinWeapons[i].cvarName, "default" );
 	EngFuncs::CvarSetString( "cl_knife_model", "classic" );
 	EngFuncs::CvarSetString( "cl_glove_skin", "default" );
+	for( int i = 0; i < NUM_AGENT_TEAMS; i++ )
+		EngFuncs::CvarSetString( g_AgentTeams[i].cvarName, "default" );
 	EngFuncs::CvarSetString( "cl_custom_sky", "default" );
 	if( activeTab == TAB_KNIVES )
 	{
@@ -987,6 +1272,11 @@ void CMenuSkinChanger::ResetAllWeapons()
 	{
 		glovesTable.SetCurrentIndex( 0 );
 		OnGloveSelected( false );
+	}
+	else if( activeTab == TAB_AGENTS )
+	{
+		agentsTable.SetCurrentIndex( 0 );
+		OnAgentSelected( false );
 	}
 	else if( activeTab == TAB_SKYBOXES )
 	{
@@ -1023,32 +1313,40 @@ void CMenuSkinChanger::_Init()
 	enableChk.SetRect( 670, 42, 24, 24 );
 	AddItem( enableChk );
 
-	weaponsTabBtn.SetNameAndStatus( "WEAPON SKINS", "Browse finishes across weapons (plus custom MDLs)." );
-	weaponsTabBtn.SetRect( 48, 92, 224, 36 );
+	weaponsTabBtn.SetNameAndStatus( "WEAPONS", "Browse finishes across weapons (plus custom MDLs)." );
+	weaponsTabBtn.SetRect( 48, 92, 179, 36 );
 	SET_EVENT_MULTI( weaponsTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_WEAPONS );
 	});
 	weaponsTabBtn.onReleased.pExtra = this;
 	AddItem( weaponsTabBtn );
 
-	knivesTabBtn.SetNameAndStatus( "KNIFE SKINS", "Choose CS2 knife model (Karambit, Butterfly, M9...) and 24 finishes." );
-	knivesTabBtn.SetRect( 282, 92, 224, 36 );
+	knivesTabBtn.SetNameAndStatus( "KNIVES", "Choose CS2 knife model (Karambit, Butterfly, M9...) and 24 finishes." );
+	knivesTabBtn.SetRect( 235, 92, 179, 36 );
 	SET_EVENT_MULTI( knivesTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_KNIVES );
 	});
 	knivesTabBtn.onReleased.pExtra = this;
 	AddItem( knivesTabBtn );
 
-	glovesTabBtn.SetNameAndStatus( "GLOVE SKINS", "Browse 24+ tactical glove skins with live 3D preview." );
-	glovesTabBtn.SetRect( 516, 92, 224, 36 );
+	glovesTabBtn.SetNameAndStatus( "GLOVES", "Browse 24+ tactical glove skins with live 3D preview." );
+	glovesTabBtn.SetRect( 422, 92, 179, 36 );
 	SET_EVENT_MULTI( glovesTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_GLOVES );
 	});
 	glovesTabBtn.onReleased.pExtra = this;
 	AddItem( glovesTabBtn );
 
+	agentsTabBtn.SetNameAndStatus( "AGENTS", "Choose custom Terrorist & Counter-Terrorist character models with 3D preview." );
+	agentsTabBtn.SetRect( 609, 92, 179, 36 );
+	SET_EVENT_MULTI( agentsTabBtn.onReleased, {
+		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_AGENTS );
+	});
+	agentsTabBtn.onReleased.pExtra = this;
+	AddItem( agentsTabBtn );
+
 	skyTabBtn.SetNameAndStatus( "SKYBOXES", "Pick Cosmic Saturn, Aurora, Synthwave & more HD skyboxes." );
-	skyTabBtn.SetRect( 750, 92, 224, 36 );
+	skyTabBtn.SetRect( 796, 92, 180, 36 );
 	SET_EVENT_MULTI( skyTabBtn.onReleased, {
 		((CMenuSkinChanger*)pExtra)->SwitchTab( TAB_SKYBOXES );
 	});
@@ -1109,6 +1407,27 @@ void CMenuSkinChanger::_Init()
 	});
 	glovesTable.onChanged.pExtra = this;
 	AddItem( glovesTable );
+
+	agentTeamsTable.SetModel( &agentTeamsModel );
+	agentTeamsTable.SetHeaderText( 0, "Class Slot" );
+	agentTeamsTable.SetHeaderText( 1, "Equipped Agent" );
+	agentTeamsTable.SetColumnWidth( 0, 0.50f );
+	agentTeamsTable.SetColumnWidth( 1, 0.50f );
+	agentTeamsTable.SetRect( 48, 140, 268, 524 );
+	agentTeamsTable.onChanged = VoidCb( &CMenuSkinChanger::OnAgentTeamSelected );
+	AddItem( agentTeamsTable );
+
+	agentsTable.SetModel( &agentsModel );
+	agentsTable.SetHeaderText( 0, "Character Model" );
+	agentsTable.SetHeaderText( 1, "Status" );
+	agentsTable.SetColumnWidth( 0, 0.70f );
+	agentsTable.SetColumnWidth( 1, 0.30f );
+	agentsTable.SetRect( 326, 140, 290, 524 );
+	SET_EVENT_MULTI( agentsTable.onChanged, {
+		((CMenuSkinChanger*)pExtra)->OnAgentSelected( true );
+	});
+	agentsTable.onChanged.pExtra = this;
+	AddItem( agentsTable );
 
 	skyboxesTable.SetModel( &skyboxesModel );
 	skyboxesTable.SetHeaderText( 0, "Skybox Theme" );

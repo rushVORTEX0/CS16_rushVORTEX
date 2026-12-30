@@ -1374,6 +1374,12 @@ int CStudioModelRenderer::StudioDrawPlayer(int flags, entity_state_t *pplayer)
 	if (m_pRenderModel == NULL)
 		return 0;
 
+	{
+		model_t *pCustomAgent = SkinChanger_ResolvePlayerModel(m_nPlayerIndex + 1, m_pRenderModel);
+		if (pCustomAgent != NULL)
+			m_pRenderModel = pCustomAgent;
+	}
+
 	m_pStudioHeader = (studiohdr_t *)IEngineStudio.Mod_Extradata(m_pRenderModel);
 
 	IEngineStudio.StudioSetHeader(m_pStudioHeader);
