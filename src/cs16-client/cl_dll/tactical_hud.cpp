@@ -449,32 +449,18 @@ static const GunGameStage g_GunGameStages[] = {
 	{ "M4A1",         "m4a1",      "weapon_m4a1",      "m4a1",      false, false, 2 },
 	{ "AK-47",        "ak47",      "weapon_ak47",      "ak47",      false, false, 2 },
 	{ "AUG",          "aug",       "weapon_aug",       "aug",       false, false, 2 },
-	{ "SG-552",       "sg552",     "weapon_sg552",     "sg552",     false, false, 2 },
 	{ "FAMAS",        "famas",     "weapon_famas",     "famas",     false, false, 2 },
-	{ "GALIL",        "galil",     "weapon_galil",     "galil",     false, false, 2 },
-	{ "M249",         "m249",      "weapon_m249",      "m249",      false, false, 2 },
 	{ "AWP",          "awp",       "weapon_awp",       "awp",       false, false, 2 },
-	{ "SCOUT",        "scout",     "weapon_scout",     "scout",     false, false, 2 },
-	{ "G3SG1",        "g3sg1",     "weapon_g3sg1",     "g3sg1",     false, false, 2 },
-	{ "SG-550",       "sg550",     "weapon_sg550",     "sg550",     false, false, 2 },
 	{ "P90",          "p90",       "weapon_p90",       "p90",       false, false, 2 },
 	{ "MP5",          "mp5navy",   "weapon_mp5navy",   "mp5",       false, false, 2 },
-	{ "UMP-45",       "ump45",     "weapon_ump45",     "ump45",     false, false, 2 },
-	{ "MAC-10",       "mac10",     "weapon_mac10",     "mac10",     false, false, 2 },
-	{ "TMP",          "tmp",       "weapon_tmp",       "tmp",       false, false, 2 },
-	{ "XM1014",       "xm1014",    "weapon_xm1014",    "xm1014",    false, false, 2 },
 	{ "M3 SHOTGUN",   "m3",        "weapon_m3",        "m3",        false, false, 2 },
 	{ "DEAGLE",       "deagle",    "weapon_deagle",    "deagle",    true,  false, 2 },
-	{ "DUAL ELITES",  "elite",     "weapon_elite",     "elite",     true,  false, 2 },
-	{ "FIVE-SEVEN",   "fiveseven", "weapon_fiveseven", "fiveseven", true,  false, 2 },
-	{ "P228",         "p228",      "weapon_p228",      "p228",      true,  false, 2 },
-	{ "USP",          "usp",       "weapon_usp",       "usp",       true,  false, 2 },
-	{ "GLOCK-18",     "glock18",   "weapon_glock18",   "glock",     true,  false, 2 },
+	{ "GLOCK-18",     "glock18",   "weapon_glock18",   "glock",     true,  false, 1 },
 	{ "GOLDEN KNIFE", "",          "weapon_knife",     "knife",     false, true,  1 },
 };
 
 static const int NUM_GUNGAME_STAGES = (int)( sizeof( g_GunGameStages ) / sizeof( g_GunGameStages[0] ) );
-static const int GUNGAME_TOTAL_KILLS_TO_WIN = ( 24 * 2 ) + 1;
+static const int GUNGAME_TOTAL_KILLS_TO_WIN = 20; // 9*2 + 1 + 1 = exact 20 kills!
 static bool  g_bGunGameWasEnabled = false;
 static int   g_iGunGameLevel = 0;
 static int   g_iGunGameStageKills = 0;
@@ -502,7 +488,7 @@ static void GunGame_DeclareWinner( const char *winnerName, float flTime )
 
 	bool tr = HUD_IsTR();
 	char detail[140];
-	_snprintf( detail, sizeof( detail ) - 1, "%s  (25/25 %s!)",
+	_snprintf( detail, sizeof( detail ) - 1, "%s  (20 KILL - %s!)",
 		g_szGunGameWinner, tr ? "ALTIN BICAK" : "GOLDEN KNIFE" );
 	detail[sizeof( detail ) - 1] = '\0';
 	Vortex_ChatShout( tr ? "SILAH YARISI KAZANANI" : "GUN GAME WINNER", detail, true );
@@ -518,7 +504,7 @@ static void GunGame_AnnounceMilestone( int clientIdx, const char *playerName, in
 		gHUD.m_SayText.SayTextPrint( sep, (int)strlen( sep ), 0 );
 		char line[96];
 		_snprintf( line, sizeof( line ) - 1, "\x04>> [VORTEX] \x03%s \x01%s\n",
-			pName, tr ? "ALTIN BICAK (25/25)!" : "GOLDEN KNIFE (25/25)!" );
+			pName, tr ? "ALTIN BICAK (FINAL)!" : "GOLDEN KNIFE (FINAL)!" );
 		line[sizeof( line ) - 1] = '\0';
 		gHUD.m_SayText.SayTextPrint( line, (int)strlen( line ), clientIdx );
 		gHUD.m_SayText.SayTextPrint( sep, (int)strlen( sep ), 0 );
@@ -579,8 +565,8 @@ static void GunGame_ApplyLevel( int lvl, float flTime, bool isLevelUp )
 			PlaySound( "rushvortex/gg_levelup.wav", 0.78f );
 
 		int levelNum = lvl + 1;
-		// Only announce key milestone levels (10, 20, 25) in chat so chat stays clean!
-		if ( levelNum == 10 || levelNum == 20 || levelNum == NUM_GUNGAME_STAGES )
+		// Announce key milestone levels (5, 9, 11/Final) in chat!
+		if ( levelNum == 5 || levelNum == 9 || levelNum == NUM_GUNGAME_STAGES )
 		{
 			int myIdx = 1;
 			const char *myName = "Player";
@@ -619,7 +605,7 @@ static void GunGame_Start( float flTime )
 	gEngfuncs.pfnClientCmd( "mp_infinite_ammo 2; sv_infinite_ammo 1; mp_refill_bpammo_weapons 2\n" );
 	GunGame_ApplyLevel( 0, flTime, false );
 	gEngfuncs.pfnClientCmd( "sv_restart 1\n" );
-	Vortex_ChatShout( HTR( "GUN GAME (25 LVL)", "SILAH YARISI (25 LVL)" ),
+	Vortex_ChatShout( HTR( "GUN GAME (20 KILLS)", "SILAH YARISI (20 KILL)" ),
 		HTR( "2 kills/gun, 1 knife!", "Silah basi 2, bicak 1!" ) );
 }
 
@@ -1285,15 +1271,15 @@ void TacticalHUD_OnAnyKill( int killerIdx, const char *killerName, bool isKnife 
 	(void)isKnife;
 	g_bRoundFirstBloodDone = true;
 
-	// Track other players' Gun Game progression: announce milestones (10, 20, 25) & Winner!
+	// Track other players' Gun Game progression: announce milestones (Lvl 5, 9, 11) & Winner (20 kills)!
 	if ( cl_gungame && cl_gungame->value > 0.0f && !g_bGunGameVictory && killerIdx >= 1 && killerIdx <= MAX_PLAYERS )
 	{
 		int k = ++g_GunGamePlayerKills[killerIdx];
-		if ( k == 18 ) // Reached Level 10
-			GunGame_AnnounceMilestone( killerIdx, killerName, 10, g_GunGameStages[9].displayName );
-		else if ( k == 38 ) // Reached Level 20
-			GunGame_AnnounceMilestone( killerIdx, killerName, 20, g_GunGameStages[19].displayName );
-		else if ( k == 48 ) // Reached Level 25 (Golden Knife!)
+		if ( k == 8 ) // Reached Level 5 (AWP)
+			GunGame_AnnounceMilestone( killerIdx, killerName, 5, g_GunGameStages[4].displayName );
+		else if ( k == 16 ) // Reached Level 9 (DEAGLE)
+			GunGame_AnnounceMilestone( killerIdx, killerName, 9, g_GunGameStages[8].displayName );
+		else if ( k == 19 ) // Reached Level 11 (Golden Knife!)
 			GunGame_AnnounceMilestone( killerIdx, killerName, NUM_GUNGAME_STAGES, g_GunGameStages[NUM_GUNGAME_STAGES - 1].displayName );
 		else if ( k >= GUNGAME_TOTAL_KILLS_TO_WIN )
 			GunGame_DeclareWinner( killerName, gHUD.m_flTime );
@@ -2234,7 +2220,7 @@ void TacticalHUD_DrawOverlays( float flTime )
 				HTR( "GUN GAME WINNER", "SILAH YARISI KAZANANI" ),
 				g_szGunGameWinner[0] ? g_szGunGameWinner : "Player" );
 			_snprintf( gSub, sizeof( gSub ) - 1, "%s",
-				HTR( "Finished all 25 levels (GOLDEN KNIFE)! New match in 6s...", "25 seviyenin tamamini bitirdi (ALTIN BICAK)! Yeni mac 6sn sonra..." ) );
+				HTR( "20 Kills completed (GOLDEN KNIFE)! New match in 6s...", "20 Kill tamamlandi (ALTIN BICAK)! Yeni mac 6sn sonra..." ) );
 		}
 		else
 		{

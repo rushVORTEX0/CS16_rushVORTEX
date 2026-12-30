@@ -14,11 +14,11 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("CS16_rushVORTEX")]
 [assembly: AssemblyDescription("CS16_rushVORTEX Modern Tactical Launcher & Auto-Updater")]
 [assembly: AssemblyProduct("CS16_rushVORTEX")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.2.0")]
 
 internal sealed class LauncherForm : Form
 {
-    private const string CurrentVersion = "v1.1.1";
+    private const string CurrentVersion = "v1.1.2";
     private const string ReleasesApiUrl = "https://api.github.com/repos/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string ReleasesWebUrl = "https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string RepoWebUrl     = "https://github.com/rushVORTEX0/CS16_rushVORTEX";
@@ -263,7 +263,7 @@ internal sealed class LauncherForm : Form
             "sv_cheats 1\ncl_gungame 0\ncl_quick_mode 2\ncl_chaos_mode 0\nsv_autobunnyhopping 1\nsv_enablebunnyhopping 1\nsv_airaccelerate 100\nmp_freezetime 0\nmp_buytime 0\nmp_ct_default_weapons_primary \"\"\nmp_t_default_weapons_primary \"\"\nmp_ct_default_weapons_secondary \"\"\nmp_t_default_weapons_secondary \"\"\nbot_knives_only\nbot_allow_rogues 0\nbot_quota 8\nsv_restart 1\n");
         qCard.Controls.Add(_modeBhopBtn);
 
-        _modeGunGameBtn = CreateFlatButton("GUN GAME (25 LVL)", new Point(388, 48), new Size(174, 44), BgDark, AccentGreen, AccentGreen);
+        _modeGunGameBtn = CreateFlatButton("GUN GAME (20 KILL)", new Point(388, 48), new Size(174, 44), BgDark, AccentGreen, AccentGreen);
         _modeGunGameBtn.Click += (s, e) => LaunchQuickMode(
             "sv_cheats 1\ncl_quick_mode 0\ncl_chaos_mode 0\ncl_gungame 1\nbot_all_weapons\nbot_quota 8\n");
         qCard.Controls.Add(_modeGunGameBtn);
@@ -801,7 +801,7 @@ internal sealed class LauncherForm : Form
             _mapLbl.Text = "Harita:";
             _modeAwpBtn.Text = "AWP ARENA";
             _modeBhopBtn.Text = "BIÇAK + BHOP";
-            _modeGunGameBtn.Text = "SİLAH YARIŞI (25)";
+            _modeGunGameBtn.Text = "SİLAH YARIŞI (20)";
             _modeClutchBtn.Text = "1v5 CLUTCH";
             _modeChaosBtn.Text = "KAOS PARTİSİ";
             _modeHideSeekBtn.Text = "SAKLAMBAÇ";
@@ -846,7 +846,7 @@ internal sealed class LauncherForm : Form
             _mapLbl.Text = "Map:";
             _modeAwpBtn.Text = "AWP ARENA";
             _modeBhopBtn.Text = "KNIFE + BHOP";
-            _modeGunGameBtn.Text = "GUN GAME (25 LVL)";
+            _modeGunGameBtn.Text = "GUN GAME (20 KILL)";
             _modeClutchBtn.Text = "1v5 CLUTCH";
             _modeChaosBtn.Text = "CHAOS PARTY";
             _modeHideSeekBtn.Text = "HIDE & SEEK";
