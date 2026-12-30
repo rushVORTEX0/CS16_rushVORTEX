@@ -26,6 +26,7 @@ public:
 private:
 	void _Init() override;
 	void _VidInit() override;
+	void ClosePanel();
 	void ExecCmd( const char *cmd, bool closeMenu = false );
 	void ToggleBotStop();
 	void ToggleBotKnives();
@@ -69,11 +70,19 @@ private:
 	CMenuPicButton   closeBtn;
 };
 
+void CMenuCommandPanel::ClosePanel()
+{
+	if( CL_IsActive() )
+		UI_CloseMenu();
+	else
+		Hide();
+}
+
 bool CMenuCommandPanel::KeyDown( int key )
 {
-	if( key == K_INS )
+	if( key == K_INS || key == K_ESCAPE )
 	{
-		Hide();
+		ClosePanel();
 		return true;
 	}
 	return CMenuFramework::KeyDown( key );
@@ -84,7 +93,7 @@ void CMenuCommandPanel::ExecCmd( const char *cmd, bool closeMenu )
 	EngFuncs::ClientCmd( false, cmd );
 	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 	if( closeMenu )
-		Hide();
+		ClosePanel();
 }
 
 void CMenuCommandPanel::ToggleBotStop()
@@ -285,7 +294,7 @@ void CMenuCommandPanel::_Init()
 
 	closeBtn.SetNameAndStatus( "Close Menu  [INS / ESC]", "Return to the game." );
 	closeBtn.SetRect( c3, y3, w, 42 );
-	closeBtn.onReleased = VoidCb( &CMenuCommandPanel::Hide );
+	closeBtn.onReleased = VoidCb( &CMenuCommandPanel::ClosePanel );
 
 	AddItem( addBotTBtn ); AddItem( addBotCTBtn ); AddItem( addBots4Btn );
 	AddItem( match5v5Btn ); AddItem( kickBotsBtn ); AddItem( killBotsBtn );
