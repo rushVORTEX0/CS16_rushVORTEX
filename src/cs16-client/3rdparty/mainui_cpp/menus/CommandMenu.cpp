@@ -234,10 +234,12 @@ void CMenuCommandPanel::_Init()
 		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_autoteambalance 1; mp_limitteams 2; mp_roundtime 1.75; mp_freezetime 3; mp_startmoney 800; sv_infinite_ammo 0; sv_cheats 0; sv_restart 1\n", true );
 	} );
 
-	muteRadioBtn.SetNameAndStatus( "Mute Bot Radio", "Silence bot radio chatter (bot_chatter off)." );
+	muteRadioBtn.SetNameAndStatus( "Low-PC Ultra FPS Boost", "Zero input lag + max FPS for old PCs (VSync off, decals 0, VBO on)." );
 	muteRadioBtn.SetRect( c2, y2, w, bh ); y2 += step + 14;
 	muteRadioBtn.onReleased.pExtra = this;
-	SET_EVENT_MULTI( muteRadioBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "bot_chatter off\n" ); } );
+	SET_EVENT_MULTI( muteRadioBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "gl_vsync 0; gl_finish 0; gl_check_errors 0; gl_vbo 1; gl_msaa 0; gl_fog 0; gl_anisotropy 0; r_dynamic 0; r_decals 0; r_lighting_extended 0; r_sprite_lighting 0; cl_tracers 0; room_off 1; m_rawinput 1; m_filter 0; m_customaccel 0; fps_max 300; bot_chatter off\n" );
+	} );
 
 	autoBalanceChk.SetNameAndStatus( "Auto Team Balance", "Automatically equalize teams at round end (mp_autoteambalance)." );
 	autoBalanceChk.SetRect( c2, y2, 24, 24 ); y2 += 40;

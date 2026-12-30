@@ -32,14 +32,18 @@ internal static class Program
         var startInfo = new ProcessStartInfo
         {
             FileName = enginePath,
-            Arguments = "-game cstrike -console" + extraArgs,
+            Arguments = "-game cstrike -console -noforcemparms -noforcemaccel -noforcemspd +exec autoexec.cfg" + extraArgs,
             WorkingDirectory = baseDir,
             UseShellExecute = false
         };
 
         try
         {
-            Process.Start(startInfo);
+            Process proc = Process.Start(startInfo);
+            if (proc != null)
+            {
+                try { proc.PriorityClass = ProcessPriorityClass.High; } catch { }
+            }
         }
         catch (Exception ex)
         {
