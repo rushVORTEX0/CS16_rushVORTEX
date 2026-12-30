@@ -213,9 +213,14 @@ static void __CmdFunc_InspectWeapon( void )
 	}
 	else
 	{
-		g_flInspectStart = gHUD.m_flTime;
-		g_pInspectModel = vm->model;
-		g_bInspectIsKnife = IsKnifeModelName( vm->model->name );
+		bool isKnife = IsKnifeModelName( vm->model->name );
+		// Only allow procedural F-inspect for Guns and Karambit (cancel for all other knives)
+		if ( !isKnife || SkinChanger_GetActiveKnifeType() == KNIFE_KARAMBIT )
+		{
+			g_flInspectStart = gHUD.m_flTime;
+			g_pInspectModel = vm->model;
+			g_bInspectIsKnife = isKnife;
+		}
 	}
 }
 

@@ -735,94 +735,20 @@ void CStudioModelRenderer::StudioSetupBones(void)
 		auto easeOutCubic = []( float t ) { float u = 1.0f - bound( 0.0f, t, 1.0f ); return 1.0f - u * u * u; };
 		auto smoothStep   = []( float t ) { float u = bound( 0.0f, t, 1.0f ); return u * u * ( 3.0f - 2.0f * u ); };
 
-		if ( inspecting )
+		if ( inspecting && customKnifeType == KNIFE_KARAMBIT )
 		{
 			float u = bound( 0.0f, inspElapsed / inspDur, 1.0f );
 			bApplyKnifeAnim = true;
-			switch ( customKnifeType )
+			// Exact index-finger ring pivot (0.0, -0.55, 2.00) — strictly X-axis spin, zero wrist clipping!
+			k38px = 0.0f; k38py = -0.55f; k38pz = 2.00f;
+			if ( u < 0.68f )
 			{
-			case KNIFE_KARAMBIT:
-				// Exact index-finger ring pivot (0.0, -0.55, 2.00) — strictly X-axis spin, zero wrist clipping!
-				k38px = 0.0f; k38py = -0.55f; k38pz = 2.00f;
-				if ( u < 0.68f )
-				{
-					k38rx = 360.0f * smoothStep( u / 0.68f );
-				}
-				else
-				{
-					float su = ( u - 0.68f ) / 0.32f;
-					k38rz = 18.0f * sinf( su * (float)M_PI );
-				}
-				break;
-			case KNIFE_BUTTERFLY:
-			{
-				// Authentic CS2 4-phase Butterfly Knife flip:
-				// 0.00-0.20: Explosive Y-fan whip open
-				// 0.20-0.58: Alternating balisong rollover twirl
-				// 0.58-0.84: Dramatic open-Y showcase tilt (showing glowing blade + split handles)
-				// 0.84-1.00: Crisp snap-shut with recoil bounce
-				k38px = 0.0f; k38py = 0.0f; k38pz = 2.60f;
-				k38tz = 1.45f * sinf( u * (float)M_PI );
-				if ( u < 0.20f )
-				{
-					float t = smoothStep( u / 0.20f );
-					k39rx =  148.0f * t;
-					k40rx = -152.0f * t;
-					k38rz =  -24.0f * t;
-					k38rx =   12.0f * t;
-				}
-				else if ( u < 0.58f )
-				{
-					float t = ( u - 0.20f ) / 0.38f;
-					float wave = sinf( t * 2.0f * (float)M_PI );
-					k39rx =  138.0f + 22.0f * wave;
-					k40rx = -138.0f + 22.0f * wave;
-					k38rz =  -24.0f + 360.0f * smoothStep( t );
-					k38rx =   12.0f + 14.0f * sinf( t * (float)M_PI );
-				}
-				else if ( u < 0.84f )
-				{
-					float t = ( u - 0.58f ) / 0.26f;
-					float breathe = sinf( t * (float)M_PI );
-					k39rx =  134.0f + 12.0f * breathe;
-					k40rx = -134.0f - 12.0f * breathe;
-					k38rz =  -24.0f - 8.0f * breathe;
-					k38rx =   14.0f + 6.0f * breathe;
-				}
-				else
-				{
-					float t = smoothStep( ( u - 0.84f ) / 0.16f );
-					float snap = 1.0f - t;
-					k39rx =  134.0f * snap;
-					k40rx = -134.0f * snap;
-					k38rz =  -24.0f * snap;
-					k38rx =   14.0f * snap - 4.0f * sinf( t * (float)M_PI );
-				}
-				break;
+				k38rx = 360.0f * smoothStep( u / 0.68f );
 			}
-			case KNIFE_M9:
-				// Clean CS2 heavy Bowie blade showcase: turn both sides cleanly around blade Z-axis
-				k38px = 0.0f; k38py = 0.0f; k38pz = 2.20f;
-				k38rz = 55.0f * sinf( u * 2.0f * (float)M_PI );
-				k38rx = -10.0f * sinf( u * (float)M_PI );
-				break;
-			case KNIFE_TALON:
-				// Exact index-finger ring pivot (0.0, -0.55, 2.00) — smooth double ring spin strictly on X
-				k38px = 0.0f; k38py = -0.55f; k38pz = 2.00f;
-				k38rx = 720.0f * easeOutCubic( u );
-				break;
-			case KNIFE_SKELETON:
-				// Iconic ninja kunai Z-axis double twirl cleanly around centerline
-				k38px = 0.0f; k38py = 0.0f; k38pz = 1.20f;
-				k38tz = 0.80f * sinf( u * (float)M_PI );
-				k38rz = 720.0f * smoothStep( u );
-				break;
-			case KNIFE_STILETTO:
-				// Sleek side-to-side needle-blade glint
-				k38px = 0.0f; k38py = 0.0f; k38pz = 1.50f;
-				k38rz = 48.0f * sinf( u * 2.0f * (float)M_PI );
-				k38rx = 8.0f * sinf( u * (float)M_PI );
-				break;
+			else
+			{
+				float su = ( u - 0.68f ) / 0.32f;
+				k38rz = 18.0f * sinf( su * (float)M_PI );
 			}
 		}
 		else if ( drawElapsed >= 0.0f && drawElapsed < 0.72f )
@@ -970,21 +896,8 @@ void CStudioModelRenderer::StudioSetupBones(void)
 				buildPivotRotMat( irx, iry, irz, 14.0f, -3.5f * rightSign, -5.0f, itx, ity, itz, rootInspMat );
 				bApplyRootInspect = true;
 			}
-			else
-			{
-				// Knives: DO NOT rotate the root bone (that would swing the left arm to the right!).
-				// Instead, we apply wrist rotation strictly to Bone_Righthand below so the left arm stays 100% still!
-				float sway = sinf( u * 2.0f * (float)M_PI );
-				float irx = ( -10.0f * env + 14.0f * sway * env );
-				float iry = ( -6.0f * env );
-				float irz = ( 14.0f * env + 10.0f * sway * env );
-				buildPivotRotMat( irx, iry, irz, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.8f * env, rootInspMat );
-				bApplyRootInspect = true;
-			}
 		}
 	}
-
-	bool bKnifeRightHandOnly = ( bApplyRootInspect && g_bHoldingKnife );
 
 	for (i = 0; i < m_pStudioHeader->numbones; i++)
 	{
@@ -993,13 +906,6 @@ void CStudioModelRenderer::StudioSetupBones(void)
 		bonematrix[0][3] = pos[i][0];
 		bonematrix[1][3] = pos[i][1];
 		bonematrix[2][3] = pos[i][2];
-
-		if ( bKnifeRightHandOnly && !strcmp( pbones[i].name, "Bone_Righthand" ) )
-		{
-			float tmp[3][4];
-			ConcatTransforms( bonematrix, rootInspMat, tmp );
-			MatrixCopy( tmp, bonematrix );
-		}
 
 		if ( bApplyKnifeAnim )
 		{
@@ -1039,7 +945,7 @@ void CStudioModelRenderer::StudioSetupBones(void)
 					bonematrix[1][3] = -bonematrix[1][3];
 				}
 
-				if ( bApplyRootInspect && !bKnifeRightHandOnly )
+				if ( bApplyRootInspect )
 				{
 					float inspTmp[3][4];
 					ConcatTransforms( rootInspMat, bonematrix, inspTmp );
