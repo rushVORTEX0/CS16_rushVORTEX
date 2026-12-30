@@ -704,7 +704,13 @@ void CStudioModelRenderer::StudioSetupBones(void)
 	static int   s_iLastKnifeType = -1;
 	static float s_flLastKnifeFrame = -1.0f;
 
-	int customKnifeType = ( bIsViewModel && g_bHoldingKnife && m_pStudioHeader->numbones >= 41 ) ? SkinChanger_GetActiveKnifeType() : KNIFE_CLASSIC;
+	// Only run procedural bone[38..40] override on our legacy generated knives ("KnifePartA").
+	// Any real artist-made CS:GO/CS2 ported .mdl plays its 100% native built-in animations untouched!
+	bool bIsProceduralKnife = ( bIsViewModel && g_bHoldingKnife
+		&& m_pStudioHeader->numbones >= 41
+		&& !strcmp( pbones[39].name, "KnifePartA" ) );
+
+	int customKnifeType = bIsProceduralKnife ? SkinChanger_GetActiveKnifeType() : KNIFE_CLASSIC;
 	float k38rx = 0.0f, k38ry = 0.0f, k38rz = 0.0f;
 	float k38px = 0.0f, k38py = 0.0f, k38pz = 0.0f;
 	float k38tx = 0.0f, k38ty = 0.0f, k38tz = 0.0f;

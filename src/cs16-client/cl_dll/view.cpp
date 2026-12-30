@@ -12,6 +12,8 @@
 #include "hud.h"
 #include "pm_math.h"
 #include "cl_util.h"
+#include "com_model.h"
+#include "studio.h"
 #include "cvardef.h"
 #include "usercmd.h"
 #include "const.h"
@@ -143,6 +145,30 @@ bool V_GetKnifeInspectState( float *outElapsed, float *outDuration )
 	return true;
 }
 
+static int FindModelInspectSequence( model_t *mod )
+{
+	if ( !mod || mod->type != mod_studio || !mod->cache.data )
+		return -1;
+
+	studiohdr_t *hdr = (studiohdr_t *)mod->cache.data;
+	if ( hdr->numseq <= 0 || hdr->seqindex <= 0 )
+		return -1;
+
+	mstudioseqdesc_t *seqs = (mstudioseqdesc_t *)( (byte *)hdr + hdr->seqindex );
+	for ( int i = 0; i < hdr->numseq; i++ )
+	{
+		const char *lbl = seqs[i].label;
+		if ( !lbl || !lbl[0] )
+			continue;
+		for ( const char *p = lbl; *p; p++ )
+		{
+			if ( !strnicmp( p, "inspect", 7 ) || !strnicmp( p, "lookat", 6 ) )
+				return i;
+		}
+	}
+	return -1;
+}
+
 static void __CmdFunc_InspectWeapon( void )
 {
 	if ( !cl_inspect_enable || !cl_inspect_enable->value )
@@ -150,9 +176,20 @@ static void __CmdFunc_InspectWeapon( void )
 	cl_entity_t *vm = gEngfuncs.GetViewModel();
 	if ( !vm || !vm->model )
 		return;
-	g_flInspectStart = gHUD.m_flTime;
-	g_pInspectModel = vm->model;
-	g_bInspectIsKnife = IsKnifeModelName( vm->model->name );
+
+	// Only play REAL skeletal inspect animation if the .mdl actually contains one!
+	// Never apply fake camera-angle arm twisting that clips/breaks the viewmodel.
+	int seq = FindModelInspectSequence( vm->model );
+	if ( seq >= 0 )
+	{
+		vm->curstate.sequence = seq;
+		vm->curstate.frame = 0.0f;
+		vm->curstate.framerate = 1.0f;
+		vm->curstate.animtime = gHUD.m_flTime;
+	}
+	g_flInspectStart = -1.0f;
+	g_pInspectModel = NULL;
+	g_bInspectIsKnife = false;
 }
 
 static void __CmdFunc_ToggleHand( void )
@@ -1122,111 +1159,10 @@ void V_CalcNormalRefdef ( struct ref_params_s *pparams )
 			}
 		}
 
-		// Smooth weapon inspect / 360 knife spin animation (F key / inspect_weapon)
-		if ( g_flInspectStart >= 0.0f )
-		{
-			float dur = g_bInspectIsKnife ? GetActiveKnifeInspectDuration() : INSPECT_DURATION;
-			float elapsed = gHUD.m_flTime - g_flInspectStart;
-			bool cancel = ( elapsed < 0.0f || elapsed >= dur )
-				|| ( view->model != g_pInspectModel )
-				|| ( in_attack.state & 1 )
-				|| ( in_attack2.state & 1 )
-				|| ( in_reload.state & 1 );
-
-			if ( cancel )
-			{
-				g_flInspectStart = -1.0f;
-				g_pInspectModel = NULL;
-			}
-			else if ( g_bInspectIsKnife )
-			{
-				float u = elapsed / dur;
-				int ktype = SkinChanger_GetActiveKnifeType();
-				if ( ktype == KNIFE_BUTTERFLY )
-				{
-					// Organic wrist & forearm motion synchronized with 4-phase Butterfly flip
-					float lift = sinf( u * (float)M_PI );
-					lift = sqrtf( lift > 0.0f ? lift : 0.0f );
-					float whip = sinf( u * 2.0f * (float)M_PI );
-					float snapKick = ( u > 0.84f ) ? sinf( ( u - 0.84f ) / 0.16f * (float)M_PI ) : 0.0f;
-
-					view->angles[PITCH] += ( -8.5f * lift + 3.5f * snapKick );
-					view->angles[YAW]   += ( 10.0f * lift + 6.0f * whip ) * rightSign;
-					view->angles[ROLL]  += ( -12.0f * lift + 9.0f * whip ) * rightSign;
-					for ( i = 0; i < 3; i++ )
-					{
-						view->origin[i] += pparams->forward[i] * ( 1.05f * lift );
-						view->origin[i] += pparams->right[i]   * ( -1.35f * lift * rightSign );
-						view->origin[i] += pparams->up[i]      * ( 1.25f * lift - 0.25f * snapKick );
-					}
-				}
-				else if ( ktype != KNIFE_CLASSIC )
-				{
-					// Fluid ergonomic wrist lift & tilt for Karambit / M9 / Talon / Skeleton / Stiletto
-					float lift = sinf( u * (float)M_PI );
-					lift = sqrtf( lift > 0.0f ? lift : 0.0f );
-					float sway = sinf( u * 2.0f * (float)M_PI );
-					view->angles[PITCH] += -6.5f * lift;
-					view->angles[YAW]   += ( 9.0f * lift + 4.0f * sway ) * rightSign;
-					view->angles[ROLL]  += ( -8.0f * lift + 6.0f * sway ) * rightSign;
-					for ( i = 0; i < 3; i++ )
-					{
-						view->origin[i] += pparams->forward[i] * ( 0.85f * lift );
-						view->origin[i] += pparams->right[i]   * ( -0.95f * lift * rightSign );
-						view->origin[i] += pparams->up[i]      * ( 0.90f * lift );
-					}
-				}
-				else
-				{
-					float p = u * u * ( 3.0f - 2.0f * u );
-					view->angles[ROLL]  += 360.0f * p * rightSign;
-					view->angles[PITCH] += -12.0f * sinf( p * (float)M_PI );
-					view->angles[YAW]   += 16.0f * sinf( p * 2.0f * (float)M_PI ) * rightSign;
-					for ( i = 0; i < 3; i++ )
-					{
-						view->origin[i] += pparams->forward[i] * ( 1.2f * sinf( p * (float)M_PI ) );
-						view->origin[i] += pparams->right[i]   * ( -0.8f * rightSign * sinf( p * (float)M_PI ) );
-						view->origin[i] += pparams->up[i]      * ( 0.9f * sinf( p * (float)M_PI ) );
-					}
-				}
-			}
-			else
-			{
-				// True CS2-style Rifle & Pistol Inspect:
-				// Lifts UP & centers the weapon in view, pans smoothly to show both sides — NEVER dips downward!
-				float env = 1.0f;
-				if ( elapsed < 0.40f )
-				{
-					float t = elapsed / 0.40f;
-					env = t * t * ( 3.0f - 2.0f * t );
-				}
-				else if ( elapsed > dur - 0.50f )
-				{
-					float t = ( dur - elapsed ) / 0.50f;
-					env = t * t * ( 3.0f - 2.0f * t );
-				}
-
-				float midU = bound( 0.0f, ( elapsed - 0.40f ) / ( dur - 0.90f ), 1.0f );
-				float pan = sinf( midU * (float)M_PI ); // 0 -> 1 -> 0 smooth showcase tilt
-
-				// Positive YAW turns right-handed rifle inward to showcase the painted side cleanly
-				float yawDeg   = ( 22.0f + 10.0f * pan ) * env * rightSign;
-				float rollDeg  = ( -14.0f + 20.0f * pan ) * env * rightSign;
-				float pitchDeg = ( -5.5f - 2.5f * pan ) * env;
-
-				view->angles[YAW]   += yawDeg;
-				view->angles[ROLL]  += rollDeg;
-				view->angles[PITCH] += pitchDeg;
-
-				// Compensate origin UP and INWARD so the gun stays dead-center on screen
-				for ( i = 0; i < 3; i++ )
-				{
-					view->origin[i] += pparams->forward[i] * ( 1.10f * env );
-					view->origin[i] += pparams->right[i]   * ( -1.85f * env * rightSign );
-					view->origin[i] += pparams->up[i]      * ( ( 1.55f + 0.35f * pan ) * env );
-				}
-			}
-		}
+		// Real MDL inspect sequences are triggered directly in __CmdFunc_InspectWeapon
+		// without distorting view->angles or clipping the arm.
+		g_flInspectStart = -1.0f;
+		g_pInspectModel = NULL;
 	}
 	else if ( pparams->health <= 0 )
 	{
