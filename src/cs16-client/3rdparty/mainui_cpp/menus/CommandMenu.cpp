@@ -51,6 +51,7 @@ private:
 	void ToggleNoTeamLimit();
 	void ToggleLowPcMode();
 	void TogglePerfOverlay();
+	void ToggleKdOverlay();
 	void OnBotDiffChanged();
 
 	// Tab 1 callbacks
@@ -90,6 +91,7 @@ private:
 	CMenuCheckBox    noTeamLimitChk;
 	CMenuCheckBox    lowPcModeChk;
 	CMenuCheckBox    perfOverlayChk;
+	CMenuCheckBox    kdOverlayChk;
 
 	// Column 3: Quick Maps
 	CMenuPicButton   mapDust2Btn;
@@ -180,6 +182,7 @@ void CMenuCommandPanel::SwitchTab( int tab )
 	noTeamLimitChk.SetVisibility( t0 );
 	lowPcModeChk.SetVisibility( t0 );
 	perfOverlayChk.SetVisibility( t0 );
+	kdOverlayChk.SetVisibility( t0 );
 
 	mapDust2Btn.SetVisibility( t0 );
 	mapInfernoBtn.SetVisibility( t0 );
@@ -244,6 +247,11 @@ void CMenuCommandPanel::ToggleLowPcMode()
 void CMenuCommandPanel::TogglePerfOverlay()
 {
 	EngFuncs::CvarSetValue( "cl_perf_overlay", perfOverlayChk.bChecked ? 1.0f : 0.0f );
+}
+
+void CMenuCommandPanel::ToggleKdOverlay()
+{
+	EngFuncs::CvarSetValue( "cl_kd_overlay", kdOverlayChk.bChecked ? 1.0f : 0.0f );
 }
 
 void CMenuCommandPanel::OnBotDiffChanged()
@@ -456,8 +464,12 @@ void CMenuCommandPanel::_Init()
 	lowPcModeChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleLowPcMode );
 
 	perfOverlayChk.SetNameAndStatus( "Live Perf Overlay (FPS/ms)", "Toggle live FPS, Frame Time (ms) & Ping HUD overlay (cl_perf_overlay)." );
-	perfOverlayChk.SetRect( c2, y2, 24, 24 );
+	perfOverlayChk.SetRect( c2, y2, 24, 24 ); y2 += 38;
 	perfOverlayChk.onChanged = VoidCb( &CMenuCommandPanel::TogglePerfOverlay );
+
+	kdOverlayChk.SetNameAndStatus( "Live K/D & HS% Counter", "Toggle live Kill/Death ratio & Headshot % HUD overlay (cl_kd_overlay)." );
+	kdOverlayChk.SetRect( c2, y2, 24, 24 );
+	kdOverlayChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleKdOverlay );
 
 	// Column 3: Quick Maps
 	int y3 = 138;
@@ -582,7 +594,7 @@ void CMenuCommandPanel::_Init()
 
 	AddItem( restartBtn ); AddItem( moneyBtn ); AddItem( warmupBtn );
 	AddItem( normalBtn ); AddItem( muteRadioBtn );
-	AddItem( autoBalanceChk ); AddItem( noTeamLimitChk ); AddItem( lowPcModeChk ); AddItem( perfOverlayChk );
+	AddItem( autoBalanceChk ); AddItem( noTeamLimitChk ); AddItem( lowPcModeChk ); AddItem( perfOverlayChk ); AddItem( kdOverlayChk );
 
 	AddItem( mapDust2Btn ); AddItem( mapInfernoBtn ); AddItem( mapNukeBtn );
 	AddItem( mapTrainBtn ); AddItem( mapAztecBtn ); AddItem( mapItalyBtn );
@@ -606,6 +618,7 @@ void CMenuCommandPanel::_VidInit()
 	noTeamLimitChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_limitteams" ) == 0.0f );
 	lowPcModeChk.bChecked   = ( EngFuncs::GetCvarFloat( "r_decals" ) <= 0.0f && EngFuncs::GetCvarFloat( "gl_anisotropy" ) <= 0.0f );
 	perfOverlayChk.bChecked = ( EngFuncs::GetCvarFloat( "cl_perf_overlay" ) != 0.0f );
+	kdOverlayChk.bChecked   = ( EngFuncs::GetCvarFloat( "cl_kd_overlay" ) != 0.0f );
 
 	bhopSurfChk.bChecked       = ( EngFuncs::GetCvarFloat( "sv_autobunnyhopping" ) != 0.0f );
 	lowGravChk.bChecked        = ( EngFuncs::GetCvarFloat( "sv_gravity" ) < 400.0f );

@@ -171,6 +171,7 @@ private:
 	CMenuSlider colA;
 
 	CMenuPicButton presetBtns[6];
+	CMenuPicButton proPresetBtns[4];
 	CMenuPicButton swatchBtns[6];
 	CMenuPicButton bgToggleBtn;
 	CMenuPicButton doneBtn;
@@ -325,6 +326,66 @@ void CMenuCrosshair::ApplyPreset( int idx )
 		dotAlpha.SetCurrentValue( 255.0f );
 		SetSwatch( 0, 240, 255 );
 		break;
+	case 6: // Pro: s1mple
+		styleSpin.SetCurrentValue( 0.0f );
+		dot.bChecked = false;
+		xhairT.bChecked = false;
+		followRecoil.bChecked = false;
+		sniperDot.bChecked = true;
+		size.SetCurrentValue( 2.5f );
+		thick.SetCurrentValue( 1.0f );
+		gap.SetCurrentValue( -2.0f );
+		pad.SetCurrentValue( 0.0f );
+		outlineAlpha.SetCurrentValue( 0.0f );
+		dotSize.SetCurrentValue( 1.5f );
+		dotAlpha.SetCurrentValue( 255.0f );
+		SetSwatch( 0, 255, 255 );
+		break;
+	case 7: // Pro: ZywOo
+		styleSpin.SetCurrentValue( 0.0f );
+		dot.bChecked = false;
+		xhairT.bChecked = false;
+		followRecoil.bChecked = false;
+		sniperDot.bChecked = false;
+		size.SetCurrentValue( 2.0f );
+		thick.SetCurrentValue( 1.0f );
+		gap.SetCurrentValue( -2.5f );
+		pad.SetCurrentValue( 0.0f );
+		outlineAlpha.SetCurrentValue( 0.0f );
+		dotSize.SetCurrentValue( 1.5f );
+		dotAlpha.SetCurrentValue( 255.0f );
+		SetSwatch( 0, 255, 60 );
+		break;
+	case 8: // Pro: NiKo
+		styleSpin.SetCurrentValue( 0.0f );
+		dot.bChecked = false;
+		xhairT.bChecked = false;
+		followRecoil.bChecked = false;
+		sniperDot.bChecked = false;
+		size.SetCurrentValue( 1.5f );
+		thick.SetCurrentValue( 1.0f );
+		gap.SetCurrentValue( -3.5f );
+		pad.SetCurrentValue( 0.0f );
+		outlineAlpha.SetCurrentValue( 0.0f );
+		dotSize.SetCurrentValue( 1.5f );
+		dotAlpha.SetCurrentValue( 255.0f );
+		SetSwatch( 0, 255, 210 );
+		break;
+	case 9: // Pro: ScreaM
+		styleSpin.SetCurrentValue( 3.0f );
+		dot.bChecked = true;
+		xhairT.bChecked = false;
+		followRecoil.bChecked = false;
+		sniperDot.bChecked = true;
+		size.SetCurrentValue( 0.0f );
+		thick.SetCurrentValue( 2.0f );
+		gap.SetCurrentValue( 0.0f );
+		pad.SetCurrentValue( 1.0f );
+		outlineAlpha.SetCurrentValue( 235.0f );
+		dotSize.SetCurrentValue( 2.5f );
+		dotAlpha.SetCurrentValue( 255.0f );
+		SetSwatch( 0, 255, 180 );
+		break;
 	}
 
 	// Push live immediately
@@ -473,6 +534,28 @@ void CMenuCrosshair::_Init()
 			else if( pSelf == &self->swatchBtns[5] ) self->SetSwatch( 255, 65, 200 );
 		});
 		AddItem( swatchBtns[i] );
+	}
+
+	// Pro Player Crosshair Presets (2x2 grid below swatches in column 1)
+	int pyPro = y + 86;
+	static const char *proNames[4] = { "Pro: s1mple", "Pro: ZywOo", "Pro: NiKo", "Pro: ScreaM" };
+	for( int i = 0; i < 4; i++ )
+	{
+		proPresetBtns[i].SetNameAndStatus( proNames[i], "Apply this esports pro player crosshair preset." );
+		proPresetBtns[i].SetRect( c1 + ( i % 2 ) * 136, pyPro + ( i / 2 ) * 40, 128, 34 );
+		proPresetBtns[i].onReleased.pExtra = this;
+		SET_EVENT_MULTI( proPresetBtns[i].onReleased, {
+			CMenuCrosshair *self = (CMenuCrosshair*)pExtra;
+			for( int k = 0; k < 4; k++ )
+			{
+				if( pSelf == &self->proPresetBtns[k] )
+				{
+					self->ApplyPreset( 6 + k );
+					break;
+				}
+			}
+		});
+		AddItem( proPresetBtns[i] );
 	}
 
 	// Column 2: Geometry & Color Sliders

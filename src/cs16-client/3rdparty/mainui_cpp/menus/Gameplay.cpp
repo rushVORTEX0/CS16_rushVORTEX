@@ -35,6 +35,7 @@ private:
 	CMenuSlider    vmOffsetY;
 	CMenuSlider    vmOffsetZ;
 	CMenuSlider    vmBobScale;
+	CMenuSlider    fovSlider;
 	CMenuCheckBox  rightHand;
 	CMenuCheckBox  inspectEnable;
 	CMenuCheckBox  smoothAnims;
@@ -117,6 +118,7 @@ void CMenuGameplay::ResetViewmodel()
 	vmOffsetY.UpdateCvar( true );
 	vmOffsetZ.UpdateCvar( true );
 	vmBobScale.UpdateCvar( true );
+	fovSlider.UpdateCvar( true );
 	EngFuncs::ClientCmd( false, "host_writeconfig\n" );
 	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
@@ -140,6 +142,7 @@ void CMenuGameplay::SwitchTab( int tab )
 	vmOffsetY.SetVisibility( t0 );
 	vmOffsetZ.SetVisibility( t0 );
 	vmBobScale.SetVisibility( t0 );
+	fovSlider.SetVisibility( t0 );
 	rightHand.SetVisibility( t0 );
 	inspectEnable.SetVisibility( t0 );
 	smoothAnims.SetVisibility( t0 );
@@ -185,6 +188,7 @@ void CMenuGameplay::SaveAndPopMenu()
 	vmOffsetY.WriteCvar();
 	vmOffsetZ.WriteCvar();
 	vmBobScale.WriteCvar();
+	fovSlider.WriteCvar();
 	rightHand.WriteCvar();
 	inspectEnable.WriteCvar();
 	smoothAnims.WriteCvar();
@@ -266,7 +270,13 @@ void CMenuGameplay::_Init()
 	vmBobScale.Setup( 0.0f, 1.5f, 0.1f );
 	vmBobScale.LinkCvar( "viewmodel_bob_scale" );
 	vmBobScale.bUpdateImmediately = true;
-	vmBobScale.SetRect( c1, y, sw, 22 );
+	vmBobScale.SetRect( c1, y, sw, 22 ); y += 72;
+
+	fovSlider.SetNameAndStatus( "Field of View (FOV)", "Wider camera FOV between 90 and 110 degrees (default_fov)." );
+	fovSlider.Setup( 90.0f, 110.0f, 1.0f );
+	fovSlider.LinkCvar( "default_fov" );
+	fovSlider.bUpdateImmediately = true;
+	fovSlider.SetRect( c1, y, sw, 22 );
 
 	int r0 = 460, ry = 172;
 	rightHand.SetNameAndStatus( "Right-Handed Weapons", "Toggle right or left hand (cl_righthand)." );
@@ -454,7 +464,7 @@ void CMenuGameplay::_Init()
 	doneBtn.SetRect( 560, 616, 240, 44 );
 	doneBtn.onReleased = VoidCb( &CMenuGameplay::SaveAndPopMenu );
 
-	AddItem( vmOffsetX ); AddItem( vmOffsetY ); AddItem( vmOffsetZ ); AddItem( vmBobScale );
+	AddItem( vmOffsetX ); AddItem( vmOffsetY ); AddItem( vmOffsetZ ); AddItem( vmBobScale ); AddItem( fovSlider );
 	AddItem( rightHand ); AddItem( inspectEnable ); AddItem( smoothAnims ); AddItem( strafeTilt );
 	AddItem( bindBtn ); AddItem( resetVmBtn );
 
@@ -478,6 +488,7 @@ void CMenuGameplay::_VidInit()
 	vmOffsetY.UpdateCvar( true );
 	vmOffsetZ.UpdateCvar( true );
 	vmBobScale.UpdateCvar( true );
+	fovSlider.UpdateCvar( true );
 	rightHand.UpdateEditable();
 	inspectEnable.UpdateEditable();
 	smoothAnims.UpdateEditable();

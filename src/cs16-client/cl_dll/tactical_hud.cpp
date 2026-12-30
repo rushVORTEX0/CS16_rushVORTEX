@@ -35,6 +35,7 @@ static cvar_t *cl_hud_stats = NULL;
 static cvar_t *cl_perf_overlay = NULL;
 static cvar_t *cl_clutch_mode = NULL;
 static cvar_t *cl_mvp_sound = NULL;
+static cvar_t *cl_kd_overlay = NULL;
 static cvar_t *cl_c4_timer = NULL;
 static cvar_t *cl_c4_duration = NULL;
 static cvar_t *cl_modern_hud = NULL;
@@ -92,6 +93,8 @@ static float g_flSmoothFrameMs = 16.6f;
 static int   g_iPrevTScore = -1;
 static int   g_iPrevCTScore = -1;
 static float g_flMvpBannerEnd = -1.0f;
+static int   g_iTotalKills = 0;
+static int   g_iTotalHeadshots = 0;
 
 // Live state fed from HUD widgets when cl_modern_hud == 1
 static int   g_iHudHealth = 100;
@@ -412,6 +415,7 @@ void TacticalHUD_Init( void )
 	cl_perf_overlay    = CVAR_CREATE( "cl_perf_overlay", "1", FCVAR_ARCHIVE );
 	cl_clutch_mode     = CVAR_CREATE( "cl_clutch_mode", "0", FCVAR_ARCHIVE );
 	cl_mvp_sound       = CVAR_CREATE( "cl_mvp_sound", "1", FCVAR_ARCHIVE );
+	cl_kd_overlay      = CVAR_CREATE( "cl_kd_overlay", "1", FCVAR_ARCHIVE );
 	cl_c4_timer        = CVAR_CREATE( "cl_c4_timer", "1", FCVAR_ARCHIVE );
 	cl_c4_duration     = CVAR_CREATE( "cl_c4_duration", "45", FCVAR_ARCHIVE );
 	cl_modern_hud      = CVAR_CREATE( "cl_modern_hud", "1", FCVAR_ARCHIVE );
@@ -527,7 +531,8 @@ void TacticalHUD_OnLocalKill( bool headshot )
 	g_flKillFlashEnd = gHUD.m_flTime + 0.22f;
 
 	g_iRoundKills++;
-	if ( headshot ) g_iRoundHeadshots++;
+	g_iTotalKills++;
+	if ( headshot ) { g_iRoundHeadshots++; g_iTotalHeadshots++; }
 
 	g_iKillStreak++;
 	if ( g_iKillStreak >= 2 )
@@ -986,6 +991,48 @@ void TacticalHUD_DrawOverlays( float flTime )
 		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
 		DrawUtils::SetConsoleTextColor( 1.0f, 0.82f, 0.35f );
 		DrawUtils::DrawConsoleString( bx + 10, by + 3, cTxt );
+	}
+
+	// --- Toggleable Live K/D & HS% Counter ---
+	if ( cl_kd_overlay && cl_kd_overlay->value > 0.0f )
+	{
+		int frags = g_iTotalKills;
+		int deaths = 0;
+		cl_entity_t *loc = gEngfuncs.GetLocalPlayer();
+		if ( loc && loc->index >= 1 && loc->index <= MAX_PLAYERS )
+		{
+			frags  = g_PlayerExtraInfo[loc->index].frags;
+			deaths = g_PlayerExtraInfo[loc->index].deaths;
+			if ( frags == 0 && deaths == 0 )
+			{
+				g_iTotalKills = 0;
+				g_iTotalHeadshots = 0;
+			}
+		}
+		if ( frags < 0 ) frags = 0;
+		if ( deaths < 0 ) deaths = 0;
+		float kd = ( deaths > 0 ) ? ( (float)frags / (float)deaths ) : (float)frags;
+		int hsPct = ( g_iTotalKills > 0 ) ? ( ( g_iTotalHeadshots * 100 ) / g_iTotalKills ) : 0;
+		if ( hsPct > 100 ) hsPct = 100;
+
+		char kdBuf[96];
+		_snprintf( kdBuf, sizeof( kdBuf ) - 1, "K/D %d/%d (%.2f)  |  HS %d%%", frags, deaths, kd, hsPct );
+		kdBuf[sizeof( kdBuf ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( kdBuf );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = ( isModern ? 150 : 12 )
+			+ ( ( cl_hud_stats && cl_hud_stats->value ) ? 24 : 0 )
+			+ ( ( cl_perf_overlay && cl_perf_overlay->value ) ? 24 : 0 )
+			+ ( ( cl_clutch_mode && cl_clutch_mode->value > 0.0f ) ? 24 : 0 );
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 205 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 175 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 56, 189, 248, 255 );
+		DrawUtils::SetConsoleTextColor( 0.85f, 0.94f, 1.0f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, kdBuf );
 	}
 
 	// --- Round Win MVP Banner ---
