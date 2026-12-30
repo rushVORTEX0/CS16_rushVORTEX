@@ -10,7 +10,7 @@
 ![CMake](https://img.shields.io/badge/CMake-064F8C?style=for-the-badge&logo=cmake&logoColor=white)
 ![Engine](https://img.shields.io/badge/Engine-Xash3D%20FWGS-0F172A?style=for-the-badge)
 
-[![Download Release](https://img.shields.io/badge/Download-v1.0.0%20Windows%20(EXE)-059669?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
+[![Download Release](https://img.shields.io/badge/Download-v1.0.1%20Windows%20(197%20MB)-059669?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
 
 *Developed by [@rushVORTEX0](https://github.com/rushVORTEX0) from Türkiye 🇹🇷*
 
@@ -46,8 +46,8 @@
 
 ## ⬇️ Quick Play (Windows)
 
-1. Download **`CS16_rushVORTEX-v1.0.0-win64.zip`** from the [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest).
-2. Extract the archive to any folder.
+1. Download **`CS16_rushVORTEX-v1.0.1-win64.7z`** (~197 MB) from the [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest).
+2. Extract the archive to any folder (Windows 11 Explorer, 7-Zip, or WinRAR).
 3. Double-click **`CS16_rushVORTEX.exe`** to play (or **`CS16_rushVORTEX_Server.exe`** to host a LAN server).
 
 ---
