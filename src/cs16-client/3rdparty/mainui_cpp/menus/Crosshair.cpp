@@ -293,11 +293,42 @@ void CMenuCrosshair::LoadCustomSlot( int slot )
 	{
 		char key[64];
 		char val[160];
-		if( sscanf( line, "%63s %159[^\r\n]", key, val ) == 2 )
-			EngFuncs::CvarSetString( key, val );
+		if( sscanf( line, "%63s %159[^\r\n]", key, val ) != 2 )
+			continue;
+
+		float fv = (float)atof( val );
+		if( !strcmp( key, "xhair_color" ) )
+		{
+			int cr = 0, cg = 255, cb = 170, ca = 255;
+			if( sscanf( val, "%d %d %d %d", &cr, &cg, &cb, &ca ) >= 3 )
+			{
+				colR.SetCurrentValue( (float)bound( 0, cr, 255 ) );
+				colG.SetCurrentValue( (float)bound( 0, cg, 255 ) );
+				colB.SetCurrentValue( (float)bound( 0, cb, 255 ) );
+				colA.SetCurrentValue( (float)bound( 0, ca, 255 ) );
+				ApplyColorToCvar();
+			}
+		}
+		else
+		{
+			EngFuncs::CvarSetValue( key, fv );
+			if( !strcmp( key, "xhair_enable" ) )            { useXhair.bChecked = ( fv != 0.0f ); useXhair.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_style" ) )        { styleSpin.SetCurrentValue( fv ); styleSpin.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_dot" ) )          { dot.bChecked = ( fv != 0.0f ); dot.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_t" ) )            { xhairT.bChecked = ( fv != 0.0f ); xhairT.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_follow_recoil" ) ){ followRecoil.bChecked = ( fv != 0.0f ); followRecoil.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_sniper_dot" ) )   { sniperDot.bChecked = ( fv != 0.0f ); sniperDot.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_size" ) )         { size.SetCurrentValue( fv ); size.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_thick" ) )        { thick.SetCurrentValue( fv ); thick.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_gap" ) )          { gap.SetCurrentValue( fv ); gap.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_pad" ) )          { pad.SetCurrentValue( fv ); pad.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_outline_alpha" ) ){ outlineAlpha.SetCurrentValue( fv ); outlineAlpha.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_dot_size" ) )     { dotSize.SetCurrentValue( fv ); dotSize.SetCvarValue( fv ); }
+			else if( !strcmp( key, "xhair_dot_alpha" ) )    { dotAlpha.SetCurrentValue( fv ); dotAlpha.SetCvarValue( fv ); }
+		}
 	}
 	fclose( f );
-	LoadValues();
+	SyncPreview();
 	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
