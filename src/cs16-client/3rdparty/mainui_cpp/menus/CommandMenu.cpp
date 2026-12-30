@@ -40,6 +40,8 @@ private:
 
 	void _Init() override;
 	void _VidInit() override;
+	void ApplyLanguage();
+	void ToggleLanguage();
 	void SwitchTab( int tab );
 	void ClosePanel();
 	void ExecCmd( const char *cmd, bool closeMenu = false );
@@ -61,6 +63,8 @@ private:
 	void ToggleInfAmmo();
 	void ToggleInfNades();
 	void ToggleInstantRespawn();
+	void ToggleChaosMode();
+	void RollNextChaosRule();
 	void ToggleClutchMode();
 	void OnMvpKitChanged();
 	void StartDemoRecord();
@@ -68,6 +72,7 @@ private:
 
 	// Tab strip
 	CMenuPicButton   tabBtns[2];
+	CMenuPicButton   langBtn;
 
 	// --- TAB 0: BOTS & MATCH ---
 	// Column 1: Bots
@@ -113,6 +118,8 @@ private:
 	CMenuCheckBox    infNadesChk;
 	CMenuCheckBox    instantRespawnChk;
 	CMenuPicButton   resetFunBtn;
+	CMenuCheckBox    chaosModeChk;
+	CMenuPicButton   chaosNextBtn;
 
 	// Tab 1 Column 3: Clutch, MVP & Demo Recording
 	CMenuCheckBox    clutchModeChk;
@@ -201,6 +208,8 @@ void CMenuCommandPanel::SwitchTab( int tab )
 	infNadesChk.SetVisibility( t1 );
 	instantRespawnChk.SetVisibility( t1 );
 	resetFunBtn.SetVisibility( t1 );
+	chaosModeChk.SetVisibility( t1 );
+	chaosNextBtn.SetVisibility( t1 );
 	clutchModeChk.SetVisibility( t1 );
 	mvpKitSpin.SetVisibility( t1 );
 	recDemoBtn.SetVisibility( t1 );
@@ -304,6 +313,20 @@ void CMenuCommandPanel::ToggleInstantRespawn()
 	EngFuncs::CvarSetValue( "mp_forcerespawn", instantRespawnChk.bChecked ? 1.0f : 0.0f );
 }
 
+void CMenuCommandPanel::ToggleChaosMode()
+{
+	if( chaosModeChk.bChecked )
+		ExecCmd( "cl_chaos_mode 1\n" );
+	else
+		ExecCmd( "chaos_off\n" );
+}
+
+void CMenuCommandPanel::RollNextChaosRule()
+{
+	chaosModeChk.bChecked = true;
+	ExecCmd( "chaos_roll\n", true );
+}
+
 void CMenuCommandPanel::ToggleClutchMode()
 {
 	if( clutchModeChk.bChecked )
@@ -363,6 +386,11 @@ void CMenuCommandPanel::_Init()
 	tabBtns[1].onReleased.pExtra = this;
 	SET_EVENT_MULTI( tabBtns[1].onReleased, { ((CMenuCommandPanel*)pExtra)->SwitchTab( 1 ); } );
 	AddItem( tabBtns[1] );
+
+	langBtn.SetNameAndStatus( "Language: English [EN]", "Switch game language between English and Turkish." );
+	langBtn.SetRect( 680, 84, 286, 36 );
+	langBtn.onReleased = VoidCb( &CMenuCommandPanel::ToggleLanguage );
+	AddItem( langBtn );
 
 	const int c1 = 56;
 	const int c2 = 368;
@@ -546,13 +574,21 @@ void CMenuCommandPanel::_Init()
 	instantRespawnChk.SetRect( c2, fy2, 24, 24 ); fy2 += 56;
 	instantRespawnChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleInstantRespawn );
 
-	resetFunBtn.SetNameAndStatus( "Reset All Fun Modes", "Restore normal gravity, bhop off, FFA off, cheats off." );
-	resetFunBtn.SetRect( c2, fy2, w, 42 );
+	resetFunBtn.SetNameAndStatus( "Reset All Fun Modes", "Restore normal gravity, bhop off, Chaos off, FFA off, cheats off." );
+	resetFunBtn.SetRect( c2, fy2, w, 42 ); fy2 += 62;
 	resetFunBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( resetFunBtn.onReleased, {
-		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_gravity 800; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; sv_airaccelerate 10; mp_freeforall 0; mp_forcerespawn 0; mp_infinite_ammo 0; mp_infinite_grenades 0; sv_infinite_ammo 0; bot_deathmatch 0; sv_cheats 0\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "chaos_off; sv_gravity 800; sv_friction 4; sv_accelerate 5; sv_maxspeed 320; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; sv_airaccelerate 10; bot_all_weapons; mp_free_armor 0; mp_freeforall 0; mp_forcerespawn 0; mp_infinite_ammo 0; mp_infinite_grenades 0; sv_infinite_ammo 0; bot_deathmatch 0; sv_cheats 0\n" );
 		((CMenuCommandPanel*)pExtra)->_VidInit();
 	} );
+
+	chaosModeChk.SetNameAndStatus( "Kaos Raundu Modu (Rastgele)", "Her raund rastgele cilgin kural gelir (Buz, 2x Hiz, Matrix, Ninja...)." );
+	chaosModeChk.SetRect( c2, fy2, 24, 24 ); fy2 += 42;
+	chaosModeChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleChaosMode );
+
+	chaosNextBtn.SetNameAndStatus( "Yeni Kaos Kurali Cevir", "Sonraki raundu beklemeden hemen yeni Kaos kurali uygula!" );
+	chaosNextBtn.SetRect( c2, fy2, w, 40 );
+	chaosNextBtn.onReleased = VoidCb( &CMenuCommandPanel::RollNextChaosRule );
 
 	// Tab 1 Column 3: Clutch Mode, MVP Sound & 0-Lag Demo Recording
 	int fy3 = 152;
@@ -601,10 +637,73 @@ void CMenuCommandPanel::_Init()
 
 	AddItem( bhopSurfChk ); AddItem( lowGravChk ); AddItem( noclipBtn ); AddItem( godBtn ); AddItem( giveWeaponsBtn );
 	AddItem( ffaDmChk ); AddItem( infAmmoChk ); AddItem( infNadesChk ); AddItem( instantRespawnChk ); AddItem( resetFunBtn );
+	AddItem( chaosModeChk ); AddItem( chaosNextBtn );
 	AddItem( clutchModeChk ); AddItem( mvpKitSpin ); AddItem( recDemoBtn ); AddItem( stopDemoBtn );
 
 	AddItem( skinsBtn ); AddItem( xhairBtn ); AddItem( closeBtn );
 	SwitchTab( 0 );
+}
+
+void CMenuCommandPanel::ApplyLanguage()
+{
+	bool tr = ( EngFuncs::GetCvarFloat( "cl_lang" ) >= 0.5f );
+	banner.szName = tr ? "HIZLI KOMUT MENUSU  [H / INS]" : "QUICK COMMAND MENU  [H / INS]";
+	tabBtns[0].SetNameAndStatus( tr ? "BOTLAR & MAC" : "BOTS & MATCH",
+		tr ? "Bot kontrolleri, mac kurallari, Low-PC FPS ve hizli haritalar." : "Bot controls, match rules, Low-PC FPS mode & quick maps." );
+	tabBtns[1].SetNameAndStatus( tr ? "ANTRENMAN / BHOP / KAOS" : "PRACTICE / BHOP / FUN",
+		tr ? "Auto-Bhop, Kaos Raundu, Noclip, God Mode, FFA DM ve Demo." : "Auto-Bhop, Chaos Round Mode, Noclip, God Mode & FFA DM." );
+	langBtn.SetNameAndStatus( tr ? "Dil: Turkce  [TR]" : "Language: English  [EN]",
+		tr ? "Oyun dilini Ingilizce / Turkce olarak degistir." : "Switch game language between English and Turkish." );
+
+	addBotTBtn.SetNameAndStatus(     tr ? "+1 Bot (Terorist)"      : "+1 Bot (Terrorist)",     "bot_add_t" );
+	addBotCTBtn.SetNameAndStatus(    tr ? "+1 Bot (Anti-Terorist)" : "+1 Bot (Counter-T)",     "bot_add_ct" );
+	addBots4Btn.SetNameAndStatus(    tr ? "+4 Bot (Karisik)"       : "+4 Bots (Mixed)",        "bot_add x4" );
+	match5v5Btn.SetNameAndStatus(    tr ? "5v5 Mac (9 Bot)"        : "5v5 Match (9 Bots)",     "bot_quota 9" );
+	kickBotsBtn.SetNameAndStatus(    tr ? "Tum Botlari At"         : "Kick All Bots",          "bot_kick" );
+	killBotsBtn.SetNameAndStatus(    tr ? "Tum Botlari Oldur"      : "Kill All Bots",          "bot_kill" );
+	botStopChk.SetNameAndStatus(     tr ? "Botlari Dondur"         : "Freeze / Stop Bots",     "bot_stop" );
+	botKnivesChk.SetNameAndStatus(   tr ? "Botlar Sadece Bicak"    : "Knives Only Bots",       "bot_knives_only" );
+	botDiffSpin.SetNameAndStatus(    tr ? "Bot Zorlugu"            : "Bot Difficulty",         "bot_difficulty" );
+
+	restartBtn.SetNameAndStatus(     tr ? "Raundu Yenile (1s)"     : "Restart Round (1s)",     "sv_restart 1" );
+	moneyBtn.SetNameAndStatus(       tr ? "$16,000 Para Ver"       : "Give $16,000 Cash",      "impulse 101" );
+	warmupBtn.SetNameAndStatus(      tr ? "Aim Antrenman Isinma"   : "Aim Practice Warmup",    tr ? "9dk raund, $16000, sinirsiz mermi." : "9m round, $16000, infinite ammo." );
+	normalBtn.SetNameAndStatus(      tr ? "Standart Mac Kurallari" : "Standard Match Rules",   tr ? "Normal mac kurallarina don." : "Restore standard match rules." );
+	muteRadioBtn.SetNameAndStatus(   tr ? "Bot Telsizini Sustur"   : "Mute Bot Radio",         "bot_chatter off" );
+	autoBalanceChk.SetNameAndStatus( tr ? "Otomatik Takim Dengele" : "Auto Team Balance",      "mp_autoteambalance" );
+	noTeamLimitChk.SetNameAndStatus( tr ? "Takim Limiti Kaldir"    : "Unlock Teams (1v10)",    "mp_limitteams 0" );
+	lowPcModeChk.SetNameAndStatus(   tr ? "Eski PC Ultra FPS Modu" : "Low-PC Ultra FPS Mode",  tr ? "Eski PC icin maksimum FPS optimizasyonu." : "Extreme FPS boost for older PCs." );
+	perfOverlayChk.SetNameAndStatus( tr ? "Canli FPS / ms / Ping"  : "Live Perf Overlay (FPS/ms)", "cl_perf_overlay" );
+	kdOverlayChk.SetNameAndStatus(   tr ? "Canli K/D & HS% Sayaci" : "Live K/D & HS% Counter", "cl_kd_overlay" );
+
+	bhopSurfChk.SetNameAndStatus(       tr ? "Auto-Bhop & Surf (AA 100)" : "Auto-Bhop & Surf (AA 100)", "sv_autobunnyhopping 1" );
+	lowGravChk.SetNameAndStatus(        tr ? "Dusuk Yercekimi (200)"     : "Low Gravity Mode (200)",    "sv_gravity 200" );
+	noclipBtn.SetNameAndStatus(         tr ? "Ucus Modu (Noclip)"        : "Toggle Noclip (Fly)",       "noclip" );
+	godBtn.SetNameAndStatus(            tr ? "Olumsuzluk (God Mode)"     : "Toggle God Mode",           "god" );
+	giveWeaponsBtn.SetNameAndStatus(    tr ? "AK47 + AWP + Deagle Ver"   : "Give AK47 + AWP + Deagle",  "give weapons" );
+	ffaDmChk.SetNameAndStatus(          tr ? "Herkes Tek (FFA DM)"       : "FFA Deathmatch Mode",       "mp_freeforall 1" );
+	infAmmoChk.SetNameAndStatus(        tr ? "Sinirsiz Mermi"            : "Infinite Ammo",             "mp_infinite_ammo 2" );
+	infNadesChk.SetNameAndStatus(       tr ? "Sinirsiz Bomba"            : "Infinite Grenades",         "mp_infinite_grenades 1" );
+	instantRespawnChk.SetNameAndStatus( tr ? "Aninda Dogma (Respawn)"    : "Instant Respawn",           "mp_forcerespawn 1" );
+	resetFunBtn.SetNameAndStatus(       tr ? "Tum Fun Modlarini Sifirla" : "Reset All Fun Modes",       tr ? "Tum eglence ve kaos ayarlarini kapat." : "Restore all normal physics & match rules." );
+	chaosModeChk.SetNameAndStatus(      tr ? "Kaos Raundu Modu (Rastgele)" : "Chaos Round Mode (Random)", tr ? "Her raund rastgele cilgin kural gelir! [ALT: Bilgi]" : "Every round activates a random crazy rule! [ALT: Info]" );
+	chaosNextBtn.SetNameAndStatus(      tr ? "Yeni Kaos Kurali Cevir"    : "Roll Next Chaos Rule Now",  tr ? "Hemen yeni rastgele Kaos kurali uygula!" : "Trigger a new random Chaos Round rule immediately!" );
+
+	clutchModeChk.SetNameAndStatus( tr ? "Clutch Odak Modu"        : "Clutch Focus Mode",       tr ? "Telsiz ve muzigi sustur, sadece ayak sesi duy." : "Mute radio & music so you only hear footsteps." );
+	mvpKitSpin.SetNameAndStatus(    tr ? "MVP Raund Sesi"          : "MVP Round-Win Sound",     "cl_mvp_sound" );
+	recDemoBtn.SetNameAndStatus(    tr ? "Demo Kaydini Baslat"     : "Start Demo Recording",    tr ? "0 FPS kaybi ile maci kaydet." : "Record match with 0 FPS loss." );
+	stopDemoBtn.SetNameAndStatus(   tr ? "Demo Kaydini Durdur"     : "Stop Demo Recording",     "stop" );
+	skinsBtn.SetNameAndStatus(      tr ? "Skin & Ajan Degistirici" : "Open Skin Changer",       tr ? "Silah, bicak, eldiven, ajan ve gokyuzu sec." : "Weapon skins, knives, gloves, agents & skyboxes." );
+	xhairBtn.SetNameAndStatus(      tr ? "Crosshair Studyosu"      : "Open Crosshair Studio",   tr ? "Nisangah ayarlari ve canli onizleme." : "Customize crosshair presets and live preview." );
+	closeBtn.SetNameAndStatus(      tr ? "Menuyu Kapat  [H / ESC]" : "Close Menu  [H / INS / ESC]", tr ? "Oyuna geri don." : "Return to the game." );
+}
+
+void CMenuCommandPanel::ToggleLanguage()
+{
+	bool tr = ( EngFuncs::GetCvarFloat( "cl_lang" ) >= 0.5f );
+	EngFuncs::CvarSetValue( "cl_lang", tr ? 0.0f : 1.0f );
+	ApplyLanguage();
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
 }
 
 void CMenuCommandPanel::_VidInit()
@@ -626,9 +725,11 @@ void CMenuCommandPanel::_VidInit()
 	infAmmoChk.bChecked        = ( EngFuncs::GetCvarFloat( "mp_infinite_ammo" ) != 0.0f || EngFuncs::GetCvarFloat( "sv_infinite_ammo" ) != 0.0f );
 	infNadesChk.bChecked       = ( EngFuncs::GetCvarFloat( "mp_infinite_grenades" ) != 0.0f );
 	instantRespawnChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_forcerespawn" ) != 0.0f );
+	chaosModeChk.bChecked      = ( EngFuncs::GetCvarFloat( "cl_chaos_mode" ) != 0.0f );
 	clutchModeChk.bChecked     = ( EngFuncs::GetCvarFloat( "cl_clutch_mode" ) != 0.0f );
 	mvpKitSpin.UpdateEditable();
 
+	ApplyLanguage();
 	SwitchTab( curTab );
 }
 

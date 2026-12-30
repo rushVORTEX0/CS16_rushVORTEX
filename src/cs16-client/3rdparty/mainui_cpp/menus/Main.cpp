@@ -26,6 +26,8 @@ private:
 	void Think() override;
 
 	void VidInit( bool connected );
+	void ApplyLanguage();
+	void ToggleLanguage();
 	void DisconnectCb();
 	void DisconnectDialogCb();
 
@@ -36,6 +38,7 @@ private:
 	CMenuPicButton crosshairStudio;
 	CMenuPicButton gameplayHud;
 	CMenuPicButton configuration;
+	CMenuPicButton langToggle;
 	CMenuPicButton disconnect;
 	CMenuPicButton console;
 	CMenuPicButton quit;
@@ -172,6 +175,10 @@ void CMenuMain::_Init( void )
 	configuration.SetRect( 36, 440, 298, 44 );
 	configuration.onReleased = UI_Options_Menu;
 
+	langToggle.SetNameAndStatus( "Language: English [EN]", "Switch game & menu language between English and Turkish." );
+	langToggle.SetRect( 36, 486, 298, 40 );
+	langToggle.onReleased = VoidCb( &CMenuMain::ToggleLanguage );
+
 	disconnect.SetNameAndStatus( "Disconnect", "Leave the current server." );
 	disconnect.SetRect( 36, 493, 298, 44 );
 	disconnect.onReleased = VoidCb( &CMenuMain::DisconnectDialogCb );
@@ -197,18 +204,43 @@ void CMenuMain::_Init( void )
 	AddItem( crosshairStudio );
 	AddItem( gameplayHud );
 	AddItem( configuration );
+	AddItem( langToggle );
 	AddItem( disconnect );
 	AddItem( console );
 	AddItem( quit );
 }
 
+void CMenuMain::ApplyLanguage()
+{
+	bool tr = ( EngFuncs::GetCvarFloat( "cl_lang" ) >= 0.5f );
+	resumeGame.SetNameAndStatus(      tr ? "Oyuna Devam Et"         : "Resume Game",        tr ? "Aktif maca geri don." : "Return to the active match." );
+	createGame.SetNameAndStatus(      tr ? "Oyna / Oda Kur"         : "Play / Create Game", tr ? "Botlarla veya arkadaslarla oyun kur." : "Start a local server with bots or friends." );
+	multiPlayer.SetNameAndStatus(     tr ? "Sunucu Bul"             : "Find Servers",       tr ? "Internet ve LAN sunucularini listele." : "Browse internet and LAN Counter-Strike servers." );
+	skinChanger.SetNameAndStatus(     tr ? "Skin & Ajan Degistirici": "Skin Changer",       tr ? "Silah, bicak, eldiven ve ajan modellerini sec." : "Customize weapons, knives, gloves & agents in 3D." );
+	crosshairStudio.SetNameAndStatus( tr ? "Crosshair Studyosu"     : "Crosshair Studio",   tr ? "Nisangah ayarlari, pro hazirlar ve canli onizleme." : "Center dot, outline, recoil follow & pro presets." );
+	gameplayHud.SetNameAndStatus(     tr ? "Oynanis & HUD"          : "Gameplay & HUD",     tr ? "FOV, viewmodel, hitmarker ve HUD ayarlari." : "FOV, viewmodel, hitmarker, scope & bhop." );
+	configuration.SetNameAndStatus(   tr ? "Ayarlar"                : "Options",            tr ? "Fare, kontroller, goruntu ve ses ayarlari." : "Mouse raw input, controls, video and audio." );
+	langToggle.SetNameAndStatus(      tr ? "Dil: Turkce  [TR]"      : "Language: English  [EN]", tr ? "Oyun dilini Ingilizce / Turkce olarak degistir." : "Switch game language between English and Turkish." );
+	disconnect.SetNameAndStatus(      tr ? "Baglantiyi Kes"         : "Disconnect",         tr ? "Mevcut sunucudan cik." : "Leave the current server." );
+	console.SetNameAndStatus(         tr ? "Konsol"                 : "Console",            tr ? "Gelistirici komut konsolunu ac." : "Open the developer command console." );
+	quit.SetNameAndStatus(            tr ? "Oyundan Cik"            : "Quit",               tr ? "Counter-Strike 1.6'dan cik." : "Exit Counter-Strike 1.6." );
+}
+
+void CMenuMain::ToggleLanguage()
+{
+	bool tr = ( EngFuncs::GetCvarFloat( "cl_lang" ) >= 0.5f );
+	EngFuncs::CvarSetValue( "cl_lang", tr ? 0.0f : 1.0f );
+	ApplyLanguage();
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
+}
+
 void CMenuMain::VidInit( bool connected )
 {
 	int x = 36;
-	int y = 166;
-	int step = 46;
+	int y = 152;
+	int step = 42;
 	int w = 298;
-	int h = 39;
+	int h = 36;
 
 	resumeGame.SetVisibility( connected );
 	disconnect.SetVisibility( connected );
@@ -225,6 +257,7 @@ void CMenuMain::VidInit( bool connected )
 	crosshairStudio.SetRect( x, y, w, h ); y += step;
 	gameplayHud.SetRect( x, y, w, h );     y += step;
 	configuration.SetRect( x, y, w, h );   y += step;
+	langToggle.SetRect( x, y, w, h );      y += step;
 
 	if( connected )
 	{
@@ -232,12 +265,18 @@ void CMenuMain::VidInit( bool connected )
 		y += step;
 	}
 
-	console.SetRect( x, y, w, h ); y += step + 8;
+	console.SetRect( x, y, w, h ); y += step + 4;
 	quit.SetRect( x, y, w, h );
+	ApplyLanguage();
 }
 
 void CMenuMain::_VidInit()
 {
+	if( !CL_IsActive() )
+	{
+		EngFuncs::CvarSetValue( "sys_timescale", 1.0f );
+		EngFuncs::CvarSetValue( "cl_chaos_mode", 0.0f );
+	}
 	VidInit( CL_IsActive() );
 }
 

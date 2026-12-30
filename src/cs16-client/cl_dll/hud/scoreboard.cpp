@@ -359,8 +359,9 @@ static int DrawModernScoreboard( CHudScoreboard *sb )
 		SB_DrawTextLeft( midX + 37 - twCT / 2, ystart + 16, midX + 58, bufCT, 110, 185, 255 );
 	}
 
+	const bool sbTR = ( gEngfuncs.pfnGetCvarFloat( "cl_lang" ) >= 0.5f );
 	char countBuf[32];
-	_snprintf( countBuf, sizeof( countBuf ) - 1, "%d %s", totalPlayers, totalPlayers == 1 ? "PLAYER" : "PLAYERS" );
+	_snprintf( countBuf, sizeof( countBuf ) - 1, "%d %s", totalPlayers, sbTR ? "OYUNCU" : ( totalPlayers == 1 ? "PLAYER" : "PLAYERS" ) );
 	countBuf[sizeof( countBuf ) - 1] = '\0';
 	SB_DrawTextRight( xend - 14, ystart + 16, midX + 64, countBuf, 150, 166, 188 );
 
@@ -379,9 +380,9 @@ static int DrawModernScoreboard( CHudScoreboard *sb )
 	SB_DrawRect( (float)( xstart + 1 ), (float)cy, (float)( sbW - 2 ), (float)colBarH, 13, 18, 27, 235 );
 	SB_DrawRect( (float)( xstart + 1 ), (float)( cy + colBarH - 1 ), (float)( sbW - 2 ), 1.0f, 48, 60, 78, 180 );
 
-	SB_DrawTextLeft( colName, cy + 5, colNameMax, "PLAYER", 138, 154, 176 );
-	SB_DrawTextRight( colHP, cy + 5, colHP - 40, "HP", 138, 154, 176 );
-	SB_DrawTextRight( colMoney, cy + 5, colMoney - 60, "MONEY", 138, 154, 176 );
+	SB_DrawTextLeft( colName, cy + 5, colNameMax, sbTR ? "OYUNCU" : "PLAYER", 138, 154, 176 );
+	SB_DrawTextRight( colHP, cy + 5, colHP - 40, sbTR ? "CAN" : "HP", 138, 154, 176 );
+	SB_DrawTextRight( colMoney, cy + 5, colMoney - 60, sbTR ? "PARA" : "MONEY", 138, 154, 176 );
 	SB_DrawTextRight( colKills, cy + 5, colKills - 36, "K", 138, 154, 176 );
 	SB_DrawTextRight( colDeaths, cy + 5, colDeaths - 36, "D", 138, 154, 176 );
 	SB_DrawTextRight( colPing, cy + 5, colPing - 44, "PING", 138, 154, 176 );
@@ -449,7 +450,7 @@ static int DrawModernScoreboard( CHudScoreboard *sb )
 			if ( isTeam && gEngfuncs.pfnGetCvarFloat( "cl_showplayerversion" ) == 0.0f )
 			{
 				if ( r.dead )
-					SB_DrawTextRight( colStatus, y + 4, colStatus - 48, "DEAD", 255, 100, 110 );
+					SB_DrawTextRight( colStatus, y + 4, colStatus - 48, sbTR ? "OLU" : "DEAD", 255, 100, 110 );
 				else if ( r.hasC4 )
 					SB_DrawTextRight( colStatus, y + 4, colStatus - 48, "C4", 245, 178, 55 );
 				else if ( r.isVip )
@@ -511,22 +512,22 @@ static int DrawModernScoreboard( CHudScoreboard *sb )
 
 	if ( tScore >= ctScore )
 	{
-		drawSection( "TERRORISTS", tRows, nT, sumPingT, tScore, true, 245, 166, 35 );
-		drawSection( "COUNTER-TERRORISTS", ctRows, nCT, sumPingCT, ctScore, true, 74, 158, 255 );
+		drawSection( sbTR ? "TERORISTLER" : "TERRORISTS", tRows, nT, sumPingT, tScore, true, 245, 166, 35 );
+		drawSection( sbTR ? "ANTI-TERORISTLER" : "COUNTER-TERRORISTS", ctRows, nCT, sumPingCT, ctScore, true, 74, 158, 255 );
 	}
 	else
 	{
-		drawSection( "COUNTER-TERRORISTS", ctRows, nCT, sumPingCT, ctScore, true, 74, 158, 255 );
-		drawSection( "TERRORISTS", tRows, nT, sumPingT, tScore, true, 245, 166, 35 );
+		drawSection( sbTR ? "ANTI-TERORISTLER" : "COUNTER-TERRORISTS", ctRows, nCT, sumPingCT, ctScore, true, 74, 158, 255 );
+		drawSection( sbTR ? "TERORISTLER" : "TERRORISTS", tRows, nT, sumPingT, tScore, true, 245, 166, 35 );
 	}
-	drawSection( "SPECTATORS", spRows, nSP, sumPingSP, 0, false, 130, 145, 165 );
+	drawSection( sbTR ? "IZLEYICILER" : "SPECTATORS", spRows, nSP, sumPingSP, 0, false, 130, 145, 165 );
 
 	// Footer strip
 	int fy = yend - footerH;
 	SB_DrawRect( (float)( xstart + 1 ), (float)fy, (float)( sbW - 2 ), (float)( footerH - 1 ), 14, 19, 28, 236 );
 	SB_DrawRect( (float)( xstart + 1 ), (float)fy, (float)( sbW - 2 ), 1.0f, 48, 60, 78, 155 );
 	SB_DrawTextLeft( xstart + 14, fy + 5, midX, "CS 1.6  |  rushVORTEX PRO EDITION", 125, 140, 162 );
-	SB_DrawTextRight( xend - 14, fy + 5, midX, "TAB SCOREBOARD", 125, 140, 162 );
+	SB_DrawTextRight( xend - 14, fy + 5, midX, sbTR ? "SKOR TABLOSU" : "TAB SCOREBOARD", 125, 140, 162 );
 
 	return 1;
 }

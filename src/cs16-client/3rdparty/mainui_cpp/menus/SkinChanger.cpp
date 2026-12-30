@@ -1467,6 +1467,19 @@ void CMenuSkinChanger::_Init()
 
 void CMenuSkinChanger::_VidInit()
 {
+	bool tr = ( EngFuncs::GetCvarFloat( "cl_lang" ) >= 0.5f );
+	banner.szName = tr ? "SKIN & AJAN DEGISTIRICI" : "SKIN & AGENT CHANGER";
+	enableChk.SetNameAndStatus( tr ? "Skin Degistiriciyi Ac" : "Enable Skin Changer",
+		tr ? "Ozel silah, bicak, eldiven ve ajan modellerini ac/kapat." : "Toggle custom weapon, knife, glove & agent skins." );
+	weaponsTabBtn.SetNameAndStatus( tr ? "SILAHLAR" : "WEAPONS", tr ? "Silah kaplamalarini sec." : "Browse weapon finishes." );
+	knivesTabBtn.SetNameAndStatus(  tr ? "BICAKLAR" : "KNIVES",  tr ? "CS2 bicak modellerini ve kaplamalarini sec." : "Choose CS2 knife models & finishes." );
+	glovesTabBtn.SetNameAndStatus(  tr ? "ELDIVENLER" : "GLOVES", tr ? "Taktik eldiven kaplamalarini sec." : "Browse tactical glove skins." );
+	agentsTabBtn.SetNameAndStatus(  tr ? "AJANLAR" : "AGENTS",   tr ? "T ve CT karakter modellerini sec." : "Choose custom T & CT character models." );
+	skyTabBtn.SetNameAndStatus(     tr ? "GOKYUZU" : "SKYBOXES", tr ? "HD gokyuzu temalarini sec." : "Pick HD custom skyboxes." );
+	resetViewBtn.SetNameAndStatus(  tr ? "3D Acisini Sifirla" : "Reset 3D View", tr ? "Kamera acisini sifirla." : "Reset camera rotation angle." );
+	resetAllBtn.SetNameAndStatus(   tr ? "Tumunu Sifirla" : "Reset All", tr ? "Tum skin ve ajanlari varsayilana dondur." : "Revert all skins & agents to defaults." );
+	doneBtn.SetNameAndStatus(       tr ? "Tamam" : "Done", tr ? "Secimleri kaydet ve cik." : "Save selections and return." );
+
 	enableChk.UpdateEditable();
 	SwitchTab( activeTab );
 }

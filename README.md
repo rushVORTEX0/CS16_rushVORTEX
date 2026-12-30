@@ -4,7 +4,7 @@
 
 **Counter-Strike 1.6 Enhanced Edition — Xash3D FWGS • 3D Skin Changer • Tactical HUD • Zero Input Lag**
 
-[![Download Release](https://img.shields.io/badge/⬇️%20DOWNLOAD%20v1.0.6-Windows%20x64-059669?style=for-the-badge)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
+[![Download Release](https://img.shields.io/badge/⬇️%20DOWNLOAD%20v1.0.7-Windows%20x64-059669?style=for-the-badge)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest)
 [![GitHub Downloads](https://img.shields.io/github/downloads/rushVORTEX0/CS16_rushVORTEX/total?style=for-the-badge&color=F5A623&label=Downloads)](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases)
 [![GitHub Stars](https://img.shields.io/github/stars/rushVORTEX0/CS16_rushVORTEX?style=for-the-badge&color=38BDF8)](https://github.com/rushVORTEX0/CS16_rushVORTEX/stargazers)
 
@@ -55,7 +55,7 @@
 
 | 🇬🇧 English | 🇹🇷 Türkçe |
 | :--- | :--- |
-| 1. Download **`CS16_rushVORTEX-v1.0.6-win64.7z`** from [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest). | 1. [**Son Sürüm**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest) sayfasından **`CS16_rushVORTEX-v1.0.6-win64.7z`** dosyasını indirin. |
+| 1. Download **`CS16_rushVORTEX-v1.0.7-win64.7z`** from [**Latest Release**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest). | 1. [**Son Sürüm**](https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest) sayfasından **`CS16_rushVORTEX-v1.0.7-win64.7z`** dosyasını indirin. |
 | 2. Extract to any folder (Windows 11 Explorer, 7-Zip, or WinRAR). | 2. Windows 11 Dosya Gezgini, 7-Zip veya WinRAR ile bir klasöre çıkarın. |
 | 3. Double-click **`CS16_rushVORTEX.exe`** to open the Launcher & play! | 3. **`CS16_rushVORTEX.exe`** dosyasına çift tıklayıp Launcher'dan **PLAY CS 1.6** butonuna basın! |
 | 4. Press **`H`** or **`INS`** anytime in-game for the **Quick Command Menu**. | 4. Oyun içinde istediğiniz zaman **`H`** veya **`INS`** tuşuna basıp **Hızlı Komut Menüsü**nü açın. |

@@ -1,5 +1,6 @@
 #include "hud.h"
 #include "cl_util.h"
+#include "com_model.h"
 #include "triangleapi.h"
 #include "draw_util.h"
 #include "kbutton.h"
@@ -9,6 +10,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) short __stdcall GetAsyncKeyState( int vKey );
+#endif
 
 extern float g_flPlayerSpeed;
 extern kbutton_t in_forward;
@@ -34,7 +39,15 @@ static cvar_t *cl_keystrokes = NULL;
 static cvar_t *cl_hud_stats = NULL;
 static cvar_t *cl_perf_overlay = NULL;
 static cvar_t *cl_clutch_mode = NULL;
+static cvar_t *cl_chaos_mode = NULL;
+static cvar_t *cl_lang = NULL;
 static cvar_t *cl_mvp_sound = NULL;
+
+static inline bool HUD_IsTR( void )
+{
+	return ( cl_lang && cl_lang->value >= 0.5f );
+}
+#define HTR( en, tr ) ( HUD_IsTR() ? (tr) : (en) )
 static cvar_t *cl_kd_overlay = NULL;
 static cvar_t *cl_c4_timer = NULL;
 static cvar_t *cl_c4_duration = NULL;
@@ -95,6 +108,185 @@ static int   g_iPrevCTScore = -1;
 static float g_flMvpBannerEnd = -1.0f;
 static int   g_iTotalKills = 0;
 static int   g_iTotalHeadshots = 0;
+
+// --- Nemesis (Bas Dusman) & Revenge (Intikam) System ---
+struct NemesisEntry
+{
+	char name[64];
+	int  deathsTo;
+	bool isNemesis;
+};
+
+static const int MAX_NEMESIS_TRACK = 32;
+static NemesisEntry g_NemesisList[MAX_NEMESIS_TRACK];
+static int   g_iNemesisCount = 0;
+static char  g_szNemesisBannerName[64] = "";
+static int   g_iNemesisBannerCount = 0;
+static float g_flNemesisBannerEnd = -1.0f;
+static bool  g_bNemesisBannerIsRevenge = false;
+
+static NemesisEntry *FindOrAddNemesis( const char *name )
+{
+	if ( !name || !name[0] || !stricmp( name, "World" ) )
+		return NULL;
+	for ( int i = 0; i < g_iNemesisCount; i++ )
+	{
+		if ( !stricmp( g_NemesisList[i].name, name ) )
+			return &g_NemesisList[i];
+	}
+	if ( g_iNemesisCount >= MAX_NEMESIS_TRACK )
+		return NULL;
+	NemesisEntry &e = g_NemesisList[g_iNemesisCount++];
+	strncpy( e.name, name, sizeof( e.name ) - 1 );
+	e.name[sizeof( e.name ) - 1] = '\0';
+	e.deathsTo = 0;
+	e.isNemesis = false;
+	return &e;
+}
+
+// --- Chaos Round Mode State ---
+enum ChaosWeaponLock
+{
+	CHAOS_WEAP_ANY = 0,
+	CHAOS_WEAP_KNIFE_ONLY,
+	CHAOS_WEAP_SNIPER_ONLY,
+	CHAOS_WEAP_PISTOL_ONLY,
+};
+
+struct ChaosRule
+{
+	const char     *titleEN;
+	const char     *subEN;
+	const char     *titleTR;
+	const char     *subTR;
+	const char     *cmd;
+	ChaosWeaponLock weapLock;
+	int             r, g, b;
+};
+
+static const ChaosRule g_ChaosRules[] = {
+	{ "MOON GRAVITY",    "Low Gravity Jump Battles (200)!",             "AY YERCEKIMI",      "Dusuk yercekimi (200) + havada ziplama!",        "mp_buytime 0.5; sv_gravity 200; sv_airaccelerate 100",                                                                                  CHAOS_WEAP_ANY,         56, 189, 248 },
+	{ "ICE FLOOR",       "Ultra-Slippery Ice Physics!",                 "BUZ ZEMIN",         "Super kaygan buz uzerinde catisma!",             "mp_buytime 0.5; sv_friction 0.1; sv_stopspeed 10; sv_accelerate 2; sv_maxspeed 450",                                                     CHAOS_WEAP_ANY,        125, 211, 252 },
+	{ "TURBO NINJA",     "1.5x Speed + Knives Only! (Buying Disabled)", "TURBO NINJA",       "1.5x Hiz + Sadece Bicak! (Satin alma kapali)",   "sv_cheats 1; sys_timescale 1.5; mp_buytime 0; sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 120; bot_knives_only 1; weapon_knife", CHAOS_WEAP_KNIFE_ONLY,  192, 132, 252 },
+	{ "SNIPER DUEL",     "AWP / Scout Only + Light Gravity!",           "KESKIN NISANCI",    "Sadece AWP/Scout + Hafif Yercekimi!",            "sv_cheats 1; mp_buytime 0; sv_gravity 480; bot_snipers_only 1; give weapon_awp; weapon_awp",                                             CHAOS_WEAP_SNIPER_ONLY, 245, 166, 35 },
+	{ "PISTOL RUSH",     "Pistols Only (Deagle) + 1.25x Speed!",        "TABANCA DUELLOSU",  "Sadece Tabanca (Deagle) + 1.25x Hiz!",           "sv_cheats 1; sys_timescale 1.25; mp_buytime 0; bot_pistols_only 1; give weapon_deagle; weapon_deagle",                                  CHAOS_WEAP_PISTOL_ONLY,  52, 211, 153 },
+	{ "BHOP MADNESS",    "Auto-Bhop + Hyper AirAccel (150)!",           "BHOP CILGINLIGI",   "Auto-Bhop + Hiper Hizlanma (AA 150)!",           "mp_buytime 0.5; sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 150; sv_maxspeed 500",                                  CHAOS_WEAP_ANY,        163, 230, 53 },
+	{ "HEAVY TANK",      "2x Heavy Gravity + Free Full Armor!",         "AGIR TANK",         "2x Agir Yercekimi + Ucretsiz Tam Zirh!",         "mp_buytime 0.5; sv_gravity 1600; mp_free_armor 2; sv_maxspeed 260",                                                                      CHAOS_WEAP_ANY,        248, 113, 113 },
+	{ "FLASH SPEED 2X",  "Full Game at 1.8x TURBO SPEED!",              "ISIK HIZI (2X)",    "Tum oyun 1.8x TURBO HIZDA!",                     "sv_cheats 1; sys_timescale 1.8; mp_buytime 0.5; sv_maxspeed 600; sv_accelerate 18",                                                     CHAOS_WEAP_ANY,        250, 204, 21 },
+	{ "MATRIX SLOW-MO",  "Cinematic 55% Slow-Motion Round!",            "MATRIX AGIR CEKIM", "Sinematik %55 Yavas Cekim Raundu!",              "sv_cheats 1; sys_timescale 0.55; mp_buytime 0.5; sv_gravity 450",                                                                       CHAOS_WEAP_ANY,         96, 165, 250 },
+};
+
+static const int NUM_CHAOS_RULES = (int)( sizeof( g_ChaosRules ) / sizeof( g_ChaosRules[0] ) );
+static int   g_iChaosRule = -1;
+static float g_flChaosBannerEnd = -1.0f;
+static float g_flChaosEnforceNext = -1.0f;
+static float g_flLastChaosRollTime = -100.0f;
+static bool  g_bChaosWasEnabled = false;
+static unsigned int g_uChaosSeed = 133791u;
+
+static bool StrContainsCI( const char *haystack, const char *needle )
+{
+	if ( !haystack || !needle || !needle[0] )
+		return false;
+	size_t nlen = strlen( needle );
+	for ( const char *p = haystack; *p; p++ )
+	{
+		if ( !strnicmp( p, needle, nlen ) )
+			return true;
+	}
+	return false;
+}
+
+static void Chaos_ResetPhysics( void )
+{
+	gEngfuncs.pfnClientCmd( "sys_timescale 1; mp_buytime 0.5; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_all_weapons; mp_free_armor 0\n" );
+}
+
+static void Chaos_EnforceWeaponLock( float flTime )
+{
+	if ( g_iChaosRule < 0 || g_iChaosRule >= NUM_CHAOS_RULES )
+		return;
+	ChaosWeaponLock lock = g_ChaosRules[g_iChaosRule].weapLock;
+	if ( lock == CHAOS_WEAP_ANY )
+		return;
+	if ( flTime < g_flChaosEnforceNext )
+		return;
+
+	cl_entity_t *vm = gEngfuncs.GetViewModel();
+	if ( !vm || !vm->model || !vm->model->name || !vm->model->name[0] )
+		return;
+
+	const char *vn = vm->model->name;
+	if ( StrContainsCI( vn, "knife" ) || StrContainsCI( vn, "c4" ) )
+		return;
+
+	if ( lock == CHAOS_WEAP_KNIFE_ONLY )
+	{
+		gEngfuncs.pfnClientCmd( "weapon_knife\n" );
+		g_flChaosEnforceNext = flTime + 0.25f;
+	}
+	else if ( lock == CHAOS_WEAP_SNIPER_ONLY )
+	{
+		if ( !StrContainsCI( vn, "awp" ) && !StrContainsCI( vn, "scout" ) && !StrContainsCI( vn, "g3sg1" ) && !StrContainsCI( vn, "sg550" ) )
+		{
+			gEngfuncs.pfnClientCmd( "weapon_awp; weapon_scout; weapon_knife\n" );
+			g_flChaosEnforceNext = flTime + 0.25f;
+		}
+	}
+	else if ( lock == CHAOS_WEAP_PISTOL_ONLY )
+	{
+		if ( !StrContainsCI( vn, "deagle" ) && !StrContainsCI( vn, "usp" ) && !StrContainsCI( vn, "glock" ) &&
+		     !StrContainsCI( vn, "fiveseven" ) && !StrContainsCI( vn, "p228" ) && !StrContainsCI( vn, "elite" ) )
+		{
+			gEngfuncs.pfnClientCmd( "weapon_deagle; weapon_usp; weapon_glock18; weapon_knife\n" );
+			g_flChaosEnforceNext = flTime + 0.25f;
+		}
+	}
+}
+
+static void Chaos_RollNextRule( float flTime )
+{
+	g_uChaosSeed = g_uChaosSeed * 1664525u + 1013904223u + (unsigned int)( flTime * 1000.0f );
+	int next = (int)( ( g_uChaosSeed >> 8 ) % (unsigned int)NUM_CHAOS_RULES );
+	if ( next == g_iChaosRule && NUM_CHAOS_RULES > 1 )
+		next = ( next + 1 ) % NUM_CHAOS_RULES;
+
+	g_iChaosRule = next;
+	g_flChaosBannerEnd = flTime + 5.0f;
+	g_flChaosEnforceNext = flTime + 0.35f;
+	g_flLastChaosRollTime = flTime;
+
+	char cmd[512];
+	const ChaosRule &cr = g_ChaosRules[g_iChaosRule];
+	const char *bTitle = HUD_IsTR() ? cr.titleTR : cr.titleEN;
+	const char *bSub   = HUD_IsTR() ? cr.subTR   : cr.subEN;
+	_snprintf( cmd, sizeof( cmd ) - 1,
+		"sys_timescale 1; mp_buytime 0.5; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_maxspeed 320; sv_airaccelerate 10; sv_autobunnyhopping 0; sv_enablebunnyhopping 0; bot_all_weapons; mp_free_armor 0; %s; say \"[%s] %s - %s\"\n",
+		cr.cmd, HTR( "CHAOS ROUND", "KAOS RAUNDU" ), bTitle, bSub );
+	cmd[sizeof( cmd ) - 1] = '\0';
+	gEngfuncs.pfnClientCmd( cmd );
+
+	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+		PlaySound( "rushvortex/kill_tick.wav", 0.55f );
+}
+
+static void __CmdFunc_ChaosRoll( void )
+{
+	if ( cl_chaos_mode && cl_chaos_mode->value == 0.0f )
+		gEngfuncs.Cvar_Set( "cl_chaos_mode", "1" );
+	g_bChaosWasEnabled = true;
+	Chaos_RollNextRule( gHUD.m_flTime );
+}
+
+static void __CmdFunc_ChaosOff( void )
+{
+	if ( cl_chaos_mode )
+		gEngfuncs.Cvar_Set( "cl_chaos_mode", "0" );
+	g_bChaosWasEnabled = false;
+	g_iChaosRule = -1;
+	g_flChaosBannerEnd = -1.0f;
+	Chaos_ResetPhysics();
+}
 
 // Live state fed from HUD widgets when cl_modern_hud == 1
 static int   g_iHudHealth = 100;
@@ -396,6 +588,8 @@ void TacticalHUD_Init( void )
 	cl_hud_stats       = CVAR_CREATE( "cl_hud_stats", "1", FCVAR_ARCHIVE );
 	cl_perf_overlay    = CVAR_CREATE( "cl_perf_overlay", "1", FCVAR_ARCHIVE );
 	cl_clutch_mode     = CVAR_CREATE( "cl_clutch_mode", "0", FCVAR_ARCHIVE );
+	cl_chaos_mode      = CVAR_CREATE( "cl_chaos_mode", "0", 0 );
+	cl_lang            = CVAR_CREATE( "cl_lang", "0", FCVAR_ARCHIVE );
 	cl_mvp_sound       = CVAR_CREATE( "cl_mvp_sound", "1", FCVAR_ARCHIVE );
 	cl_kd_overlay      = CVAR_CREATE( "cl_kd_overlay", "1", FCVAR_ARCHIVE );
 	cl_c4_timer        = CVAR_CREATE( "cl_c4_timer", "1", FCVAR_ARCHIVE );
@@ -416,6 +610,8 @@ void TacticalHUD_Init( void )
 	g_szMapDefaultSky[0] = '\0';
 	memset( g_DmgArcs, 0, sizeof( g_DmgArcs ) );
 	SyncInstantConsoleCvar();
+	gEngfuncs.pfnAddCommand( "chaos_roll", __CmdFunc_ChaosRoll );
+	gEngfuncs.pfnAddCommand( "chaos_off", __CmdFunc_ChaosOff );
 }
 
 void TacticalHUD_VidInit( void )
@@ -429,6 +625,15 @@ void TacticalHUD_VidInit( void )
 	g_bInClutch = false;
 	g_iClutchEnemies = 0;
 	g_flClutchStart = -1.0f;
+	g_flChaosBannerEnd = -1.0f;
+	g_flChaosEnforceNext = -1.0f;
+	g_flLastChaosRollTime = -100.0f;
+	g_iChaosRule = -1;
+	g_bChaosWasEnabled = false;
+	gEngfuncs.pfnClientCmd( "sys_timescale 1\n" );
+	g_iNemesisCount = 0;
+	g_flNemesisBannerEnd = -1.0f;
+	g_szNemesisBannerName[0] = '\0';
 	g_bSkyMapChanged = true;
 	g_szAppliedSky[0] = '\0';
 	g_szMapDefaultSky[0] = '\0';
@@ -546,6 +751,33 @@ void TacticalHUD_OnLocalDeath( void )
 	g_flKillStreakEnd = -1.0f;
 }
 
+void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot )
+{
+	TacticalHUD_OnLocalKill( headshot );
+	if ( victimName && victimName[0] )
+	{
+		for ( int i = 0; i < g_iNemesisCount; i++ )
+		{
+			if ( !stricmp( g_NemesisList[i].name, victimName ) )
+			{
+				if ( g_NemesisList[i].isNemesis )
+				{
+					strncpy( g_szNemesisBannerName, g_NemesisList[i].name, sizeof( g_szNemesisBannerName ) - 1 );
+					g_szNemesisBannerName[sizeof( g_szNemesisBannerName ) - 1] = '\0';
+					g_iNemesisBannerCount = g_NemesisList[i].deathsTo;
+					g_bNemesisBannerIsRevenge = true;
+					g_flNemesisBannerEnd = gHUD.m_flTime + 4.5f;
+					if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+						PlaySound( "rushvortex/mvp_cyber.wav", 0.62f );
+				}
+				g_NemesisList[i].deathsTo = 0;
+				g_NemesisList[i].isNemesis = false;
+				break;
+			}
+		}
+	}
+}
+
 void TacticalHUD_OnLocalDeathEx( const char *killerName, const char *weaponName, bool headshot )
 {
 	TacticalHUD_OnLocalDeath();
@@ -555,6 +787,21 @@ void TacticalHUD_OnLocalDeathEx( const char *killerName, const char *weaponName,
 	g_szLastWeapon[sizeof( g_szLastWeapon ) - 1] = '\0';
 	g_bLastDeathHS = headshot;
 	g_bShowDeathSummary = true;
+
+	NemesisEntry *ne = FindOrAddNemesis( g_szLastKiller );
+	if ( ne )
+	{
+		ne->deathsTo++;
+		if ( ne->deathsTo >= 3 )
+		{
+			ne->isNemesis = true;
+			strncpy( g_szNemesisBannerName, ne->name, sizeof( g_szNemesisBannerName ) - 1 );
+			g_szNemesisBannerName[sizeof( g_szNemesisBannerName ) - 1] = '\0';
+			g_iNemesisBannerCount = ne->deathsTo;
+			g_bNemesisBannerIsRevenge = false;
+			g_flNemesisBannerEnd = gHUD.m_flTime + 4.5f;
+		}
+	}
 }
 
 void TacticalHUD_OnRoundReset( void )
@@ -573,6 +820,14 @@ void TacticalHUD_OnRoundReset( void )
 	g_iClutchEnemies = 0;
 	g_flClutchStart = -1.0f;
 	memset( g_DmgArcs, 0, sizeof( g_DmgArcs ) );
+
+	if ( cl_chaos_mode && cl_chaos_mode->value > 0.0f )
+	{
+		g_bChaosWasEnabled = true;
+		// Prevent double-roll when mp_freezetime ends (~3s after round start)
+		if ( g_flLastChaosRollTime < 0.0f || ( gHUD.m_flTime - g_flLastChaosRollTime ) > 12.0f || gHUD.m_flTime < g_flLastChaosRollTime )
+			Chaos_RollNextRule( gHUD.m_flTime );
+	}
 }
 
 void TacticalHUD_OnBombPlanted( void )
@@ -636,6 +891,23 @@ void TacticalHUD_DrawOverlays( float flTime )
 {
 	SyncInstantConsoleCvar();
 	SyncCustomSkyCvar();
+
+	// Live toggle detection for Chaos Round Mode
+	bool chaosNow = ( cl_chaos_mode && cl_chaos_mode->value > 0.0f );
+	if ( chaosNow && !g_bChaosWasEnabled )
+	{
+		g_bChaosWasEnabled = true;
+		Chaos_RollNextRule( flTime );
+	}
+	else if ( !chaosNow && g_bChaosWasEnabled )
+	{
+		g_bChaosWasEnabled = false;
+		g_iChaosRule = -1;
+		g_flChaosBannerEnd = -1.0f;
+		Chaos_ResetPhysics();
+	}
+	if ( chaosNow && g_iChaosRule >= 0 && !g_iUser1 && gHUD.m_Health.m_iHealth > 0 )
+		Chaos_EnforceWeaponLock( flTime );
 
 	// Eye-friendly dark flashbang replacement
 	if ( cl_dark_flash && cl_dark_flash->value != 0.0f )
@@ -892,7 +1164,7 @@ void TacticalHUD_DrawOverlays( float flTime )
 			}
 			else
 			{
-				const char *tag = "MELEE / EQUIP";
+				const char *tag = HTR( "MELEE / EQUIP", "BICAK / EKIPMAN" );
 				int tw = DrawUtils::ConsoleStringLen( tag );
 				DrawUtils::SetConsoleTextColor( 0.62f, 0.70f, 0.80f );
 				DrawUtils::DrawConsoleString( (int)( ax + ( aw - tw ) * 0.5f ), (int)( ay + 16.0f ), tag );
@@ -966,7 +1238,7 @@ void TacticalHUD_DrawOverlays( float flTime )
 	// --- Clutch Focus Mode Indicator Pill ---
 	if ( cl_clutch_mode && cl_clutch_mode->value > 0.0f )
 	{
-		const char *cTxt = "CLUTCH FOCUS ON";
+		const char *cTxt = HTR( "CLUTCH FOCUS ON", "CLUTCH ODAK ACIK" );
 		int tw = DrawUtils::ConsoleStringLen( cTxt );
 		int boxW = tw + 20;
 		int boxH = 20;
@@ -1021,11 +1293,247 @@ void TacticalHUD_DrawOverlays( float flTime )
 		topLeftY += 24;
 	}
 
+	// --- Active Chaos Round Rule Pill (Top-Left) ---
+	if ( chaosNow && g_iChaosRule >= 0 && g_iChaosRule < NUM_CHAOS_RULES )
+	{
+		const ChaosRule &cr = g_ChaosRules[g_iChaosRule];
+		const char *cTitle = HUD_IsTR() ? cr.titleTR : cr.titleEN;
+		char cPill[64];
+		_snprintf( cPill, sizeof( cPill ) - 1, "%s: %s", HTR( "CHAOS", "KAOS" ), cTitle );
+		cPill[sizeof( cPill ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( cPill );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = topLeftY;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 16, 12, 26, 200 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, cr.r, cr.g, cr.b, 205 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, cr.r, cr.g, cr.b, 255 );
+		DrawUtils::SetConsoleTextColor( cr.r / 255.0f, cr.g / 255.0f, cr.b / 255.0f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, cPill );
+		topLeftY += 24;
+	}
+
+	// --- Active Nemesis Pill (Top-Left, if someone is dominating you 3+ in a row) ---
+	{
+		const NemesisEntry *topNem = NULL;
+		for ( int i = 0; i < g_iNemesisCount; i++ )
+		{
+			if ( g_NemesisList[i].isNemesis && ( !topNem || g_NemesisList[i].deathsTo > topNem->deathsTo ) )
+				topNem = &g_NemesisList[i];
+		}
+		if ( topNem )
+		{
+			char nPill[96];
+			_snprintf( nPill, sizeof( nPill ) - 1, "%s: %s (%d)", HTR( "NEMESIS", "BAS DUSMAN" ), topNem->name, topNem->deathsTo );
+			nPill[sizeof( nPill ) - 1] = '\0';
+			int tw = DrawUtils::ConsoleStringLen( nPill );
+			int boxW = tw + 20;
+			int boxH = 20;
+			int bx = 12;
+			int by = topLeftY;
+
+			DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 32, 10, 14, 205 );
+			DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 239, 68, 68, 220 );
+			DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 239, 68, 68, 255 );
+			DrawUtils::SetConsoleTextColor( 1.0f, 0.42f, 0.45f );
+			DrawUtils::DrawConsoleString( bx + 10, by + 3, nPill );
+			topLeftY += 24;
+		}
+	}
+
+	// --- Nemesis / Revenge Dramatic Banner ---
+	if ( flTime < g_flNemesisBannerEnd && g_szNemesisBannerName[0] )
+	{
+		bool tr = HUD_IsTR();
+		char nTitle[96], nSub[96];
+		int nr, ng, nb;
+		if ( g_bNemesisBannerIsRevenge )
+		{
+			nr = 245; ng = 186; nb = 45; // Gold
+			_snprintf( nTitle, sizeof( nTitle ) - 1, "%s  |  %s", tr ? "INTIKAM ALINDI!" : "REVENGE!", g_szNemesisBannerName );
+			_snprintf( nSub,   sizeof( nSub ) - 1,   "%s", tr ? "Bas dusman serisi sona erdi! Hesap kapandi!" : "Nemesis streak ended! Payback complete!" );
+		}
+		else
+		{
+			nr = 239; ng = 68; nb = 68; // Crimson
+			_snprintf( nTitle, sizeof( nTitle ) - 1, "%s  |  %s (%d-0)", tr ? "BAS DUSMAN" : "NEMESIS", g_szNemesisBannerName, g_iNemesisBannerCount );
+			_snprintf( nSub,   sizeof( nSub ) - 1,   "%s", tr ? "Seni ust uste vurdu! Intikamini al!" : "Dominating you! Eliminate them for REVENGE!" );
+		}
+		nTitle[sizeof( nTitle ) - 1] = '\0';
+		nSub[sizeof( nSub ) - 1] = '\0';
+
+		int tw1 = DrawUtils::ConsoleStringLen( nTitle );
+		int tw2 = DrawUtils::ConsoleStringLen( nSub );
+		int bw = ( ( tw1 > tw2 ) ? tw1 : tw2 ) + 48;
+		int bh = 46;
+		int bx = ( ScreenWidth - bw ) / 2;
+		int by = ( chaosNow && flTime < g_flChaosBannerEnd ) ? 156 : 104;
+
+		float rem = g_flNemesisBannerEnd - flTime;
+		float fade = ( rem < 0.7f ) ? bound( 0.0f, rem / 0.7f, 1.0f ) : 1.0f;
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, g_bNemesisBannerIsRevenge ? 22 : 28, 12, 14, (int)( 218.0f * fade ) );
+		DrawBorderRect( (float)bx, (float)by, (float)bw, (float)bh, nr, ng, nb, (int)( 240.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, nr, ng, nb, (int)( 255.0f * fade ) );
+		DrawAlphaRect( (float)bx, (float)( by + bh - 2 ), (float)bw, 2.0f, nr, ng, nb, (int)( 255.0f * fade ) );
+
+		DrawUtils::SetConsoleTextColor( nr / 255.0f, ng / 255.0f, nb / 255.0f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw1 ) / 2, by + 8, nTitle );
+		DrawUtils::SetConsoleTextColor( 0.92f, 0.94f, 0.98f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw2 ) / 2, by + 26, nSub );
+	}
+
+	// --- Chaos Round Start Neon Announcement Banner (Center-Top) ---
+	if ( chaosNow && g_iChaosRule >= 0 && g_iChaosRule < NUM_CHAOS_RULES && flTime < g_flChaosBannerEnd )
+	{
+		const ChaosRule &cr = g_ChaosRules[g_iChaosRule];
+		const char *cTitle = HUD_IsTR() ? cr.titleTR : cr.titleEN;
+		const char *cSub   = HUD_IsTR() ? cr.subTR   : cr.subEN;
+		char titleBuf[80];
+		_snprintf( titleBuf, sizeof( titleBuf ) - 1, "%s  |  %s", HTR( "CHAOS ROUND", "KAOS RAUNDU" ), cTitle );
+		titleBuf[sizeof( titleBuf ) - 1] = '\0';
+
+		int tw1 = DrawUtils::ConsoleStringLen( titleBuf );
+		int tw2 = DrawUtils::ConsoleStringLen( cSub );
+		int maxTw = ( tw1 > tw2 ) ? tw1 : tw2;
+		int bw = maxTw + 48;
+		int bh = 46;
+		int bx = ( ScreenWidth - bw ) / 2;
+		int by = 104;
+
+		float rem = g_flChaosBannerEnd - flTime;
+		float fade = ( rem < 0.7f ) ? bound( 0.0f, rem / 0.7f, 1.0f ) : 1.0f;
+		int bgA = (int)( 215.0f * fade );
+		int brA = (int)( 245.0f * fade );
+
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 12, 10, 22, bgA );
+		DrawBorderRect( (float)bx, (float)by, (float)bw, (float)bh, cr.r, cr.g, cr.b, brA );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, cr.r, cr.g, cr.b, brA );
+		DrawAlphaRect( (float)bx, (float)( by + bh - 2 ), (float)bw, 2.0f, cr.r, cr.g, cr.b, brA );
+
+		DrawUtils::SetConsoleTextColor( cr.r / 255.0f, cr.g / 255.0f, cr.b / 255.0f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw1 ) / 2, by + 8, titleBuf );
+		DrawUtils::SetConsoleTextColor( 0.90f, 0.93f, 0.98f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw2 ) / 2, by + 26, cSub );
+	}
+
+	// --- Hold ALT: Live Round & Chaos Info Card (Bilingual EN/TR) ---
+#ifdef _WIN32
+	if ( ( GetAsyncKeyState( 0x12 ) & 0x8000 ) != 0 )
+	{
+		int aliveT = 0, aliveCT = 0;
+		gHUD.m_Scoreboard.GetAllPlayersInfo();
+		for ( int i = 1; i <= MAX_PLAYERS; i++ )
+		{
+			if ( !g_PlayerInfoList[i].name || !g_PlayerInfoList[i].name[0] )
+				continue;
+			if ( g_PlayerExtraInfo[i].dead )
+				continue;
+			if ( g_PlayerExtraInfo[i].teamnumber == TEAM_TERRORIST ) aliveT++;
+			else if ( g_PlayerExtraInfo[i].teamnumber == TEAM_CT )   aliveCT++;
+		}
+
+		float grav = gEngfuncs.pfnGetCvarFloat( "sv_gravity" );
+		float tscale = gEngfuncs.pfnGetCvarFloat( "sys_timescale" );
+		if ( tscale <= 0.0f ) tscale = 1.0f;
+		float fric = gEngfuncs.pfnGetCvarFloat( "sv_friction" );
+		bool bhopOn = ( gEngfuncs.pfnGetCvarFloat( "sv_autobunnyhopping" ) != 0.0f );
+		bool tr = HUD_IsTR();
+
+		char hTitle[80], lRule[96], lDesc[96], lLock[80], lPhys[96], lTeams[96], lCombat[96];
+		int ar = 245, ag = 166, ab = 35;
+
+		if ( chaosNow && g_iChaosRule >= 0 && g_iChaosRule < NUM_CHAOS_RULES )
+		{
+			const ChaosRule &cr = g_ChaosRules[g_iChaosRule];
+			ar = cr.r; ag = cr.g; ab = cr.b;
+			_snprintf( hTitle, sizeof( hTitle ) - 1, "%s", tr ? "RAUND BILGISI  [ALT]  -  KAOS MODU AKTIF" : "ROUND INFO  [ALT]  -  CHAOS MODE ACTIVE" );
+			_snprintf( lRule,  sizeof( lRule ) - 1,  "%s  %s", tr ? "Kural:" : "Rule: ", tr ? cr.titleTR : cr.titleEN );
+			_snprintf( lDesc,  sizeof( lDesc ) - 1,  "%s  %s", tr ? "Detay:" : "Info: ", tr ? cr.subTR : cr.subEN );
+			const char *lockStr = tr ? "Serbest (Tum Silahlar)" : "Free (All Weapons)";
+			if ( cr.weapLock == CHAOS_WEAP_KNIFE_ONLY )
+				lockStr = tr ? "Sadece Bicak (Satin Alma Kapali)" : "Knives Only (Buying Disabled)";
+			else if ( cr.weapLock == CHAOS_WEAP_SNIPER_ONLY )
+				lockStr = tr ? "Sadece Sniper / AWP (Satin Alma Kapali)" : "Snipers / AWP Only (Buying Disabled)";
+			else if ( cr.weapLock == CHAOS_WEAP_PISTOL_ONLY )
+				lockStr = tr ? "Sadece Tabanca / Deagle (Satin Alma Kapali)" : "Pistols / Deagle Only (Buying Disabled)";
+			_snprintf( lLock,  sizeof( lLock ) - 1,  "%s  %s", tr ? "Silah:" : "Guns: ", lockStr );
+		}
+		else
+		{
+			_snprintf( hTitle, sizeof( hTitle ) - 1, "%s", tr ? "RAUND BILGISI  [ALT]  -  NORMAL RAUND" : "ROUND INFO  [ALT]  -  STANDARD ROUND" );
+			_snprintf( lRule,  sizeof( lRule ) - 1,  "%s", tr ? "Mod:    Standart CS 1.6 Kurallari" : "Mode:   Standard CS 1.6 Rules" );
+			_snprintf( lDesc,  sizeof( lDesc ) - 1,  "%s", tr ? "Ipucu:  H tusundan Kaos Raundu Modunu acabilirsin!" : "Tip:    Enable Chaos Round Mode from [H] menu!" );
+			_snprintf( lLock,  sizeof( lLock ) - 1,  "%s", tr ? "Silah:  Serbest (Tum Silahlar)" : "Guns:   Free (All Weapons)" );
+		}
+
+		if ( tr )
+		{
+			_snprintf( lPhys, sizeof( lPhys ) - 1, "Fizik:  Hiz %.2fx  |  Yercekimi %.0f  |  Surtunme %.1f  |  Bhop %s",
+				tscale, grav, fric, bhopOn ? "ACIK" : "KAPALI" );
+			_snprintf( lTeams, sizeof( lTeams ) - 1, "Hayatta:  T %d Canli   vs   CT %d Canli   |   Sure %02d:%02d",
+				aliveT, aliveCT, g_iHudTimerMin, g_iHudTimerSec );
+			_snprintf( lCombat, sizeof( lCombat ) - 1, "Bu Raund:  %d Kill (%d HS)   |   Alinan Hasar: %d HP",
+				g_iRoundKills, g_iRoundHeadshots, g_iRoundDmgTaken );
+		}
+		else
+		{
+			_snprintf( lPhys, sizeof( lPhys ) - 1, "Physics:  Speed %.2fx  |  Gravity %.0f  |  Friction %.1f  |  Bhop %s",
+				tscale, grav, fric, bhopOn ? "ON" : "OFF" );
+			_snprintf( lTeams, sizeof( lTeams ) - 1, "Alive:    T %d Alive   vs   CT %d Alive   |   Time %02d:%02d",
+				aliveT, aliveCT, g_iHudTimerMin, g_iHudTimerSec );
+			_snprintf( lCombat, sizeof( lCombat ) - 1, "This Round:  %d Kills (%d HS)   |   Damage Taken: %d HP",
+				g_iRoundKills, g_iRoundHeadshots, g_iRoundDmgTaken );
+		}
+
+		hTitle[sizeof( hTitle ) - 1] = '\0';
+		lRule[sizeof( lRule ) - 1] = '\0';
+		lDesc[sizeof( lDesc ) - 1] = '\0';
+		lLock[sizeof( lLock ) - 1] = '\0';
+		lPhys[sizeof( lPhys ) - 1] = '\0';
+		lTeams[sizeof( lTeams ) - 1] = '\0';
+		lCombat[sizeof( lCombat ) - 1] = '\0';
+
+		int cw = 430;
+		int ch = 148;
+		int cx = ( ScreenWidth - cw ) / 2;
+		int cy = 158;
+
+		DrawAlphaRect( (float)cx, (float)cy, (float)cw, (float)ch, 10, 14, 22, 222 );
+		DrawBorderRect( (float)cx, (float)cy, (float)cw, (float)ch, ar, ag, ab, 215 );
+		DrawAlphaRect( (float)cx, (float)cy, (float)cw, 2.0f, ar, ag, ab, 255 );
+		DrawAlphaRect( (float)( cx + 1 ), (float)( cy + 25 ), (float)( cw - 2 ), 1.0f, 52, 66, 86, 175 );
+
+		DrawUtils::SetConsoleTextColor( ar / 255.0f, ag / 255.0f, ab / 255.0f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 7, hTitle );
+
+		DrawUtils::SetConsoleTextColor( 0.96f, 0.98f, 1.0f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 33, lRule );
+
+		DrawUtils::SetConsoleTextColor( 0.80f, 0.88f, 0.96f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 51, lDesc );
+
+		DrawUtils::SetConsoleTextColor( 1.0f, 0.82f, 0.36f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 69, lLock );
+
+		DrawUtils::SetConsoleTextColor( 0.56f, 0.86f, 1.0f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 87, lPhys );
+
+		DrawUtils::SetConsoleTextColor( 0.50f, 0.92f, 0.65f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 105, lTeams );
+
+		DrawUtils::SetConsoleTextColor( 0.88f, 0.91f, 0.96f );
+		DrawUtils::DrawConsoleString( cx + 14, cy + 123, lCombat );
+	}
+#endif
+
 	// --- Round Win MVP Banner ---
 	const bool showMvpBanner = ( g_flMvpBannerEnd > flTime );
 	if ( showMvpBanner )
 	{
-		const char *mTxt = "ROUND WON  |  MVP";
+		const char *mTxt = HTR( "ROUND WON  |  MVP", "RAUND KAZANILDI  |  MVP" );
 		int tw = DrawUtils::ConsoleStringLen( mTxt );
 		int boxW = tw + 36;
 		int boxH = 24;
@@ -1318,11 +1826,11 @@ void TacticalHUD_DrawOverlays( float flTime )
 		DrawAlphaRect( cx, cy, cw, 2.0f, 255, 68, 82, 255 );
 
 		char l1[96], l2[64], l3[64];
-		_snprintf( l1, sizeof( l1 ) - 1, "ELIMINATED: %s (%s%s)", g_szLastKiller, g_szLastWeapon, g_bLastDeathHS ? " HS" : "" );
+		_snprintf( l1, sizeof( l1 ) - 1, "%s: %s (%s%s)", HTR( "ELIMINATED", "ELENDIN" ), g_szLastKiller, g_szLastWeapon, g_bLastDeathHS ? " HS" : "" );
 		l1[sizeof( l1 ) - 1] = '\0';
-		_snprintf( l2, sizeof( l2 ) - 1, "ROUND KILLS: %d  (%d HS)", g_iRoundKills, g_iRoundHeadshots );
+		_snprintf( l2, sizeof( l2 ) - 1, "%s: %d  (%d HS)", HTR( "ROUND KILLS", "RAUND KILL" ), g_iRoundKills, g_iRoundHeadshots );
 		l2[sizeof( l2 ) - 1] = '\0';
-		_snprintf( l3, sizeof( l3 ) - 1, "DAMAGE TAKEN: %d HP  (%d HITS)", g_iRoundDmgTaken, g_iRoundHitsTaken );
+		_snprintf( l3, sizeof( l3 ) - 1, "%s: %d HP  (%d %s)", HTR( "DAMAGE TAKEN", "ALINAN HASAR" ), g_iRoundDmgTaken, g_iRoundHitsTaken, HTR( "HITS", "ISABET" ) );
 		l3[sizeof( l3 ) - 1] = '\0';
 
 		DrawUtils::SetConsoleTextColor( 1.0f, 0.36f, 0.42f );

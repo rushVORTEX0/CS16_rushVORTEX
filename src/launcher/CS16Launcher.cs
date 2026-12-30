@@ -15,7 +15,7 @@ using System.Windows.Forms;
 
 internal sealed class LauncherForm : Form
 {
-    private const string CurrentVersion = "v1.0.6";
+    private const string CurrentVersion = "v1.0.7";
     private const string ReleasesApiUrl = "https://api.github.com/repos/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string ReleasesWebUrl = "https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string RepoWebUrl     = "https://github.com/rushVORTEX0/CS16_rushVORTEX";
@@ -30,9 +30,21 @@ internal sealed class LauncherForm : Form
     private readonly Button _playBtn;
     private readonly Button _srvBtn;
     private readonly Button _updateBtn;
+    private readonly Button _langBtn;
+    private readonly Button _watchBtn;
+    private readonly Button _modeAwpBtn;
+    private readonly Button _modeBhopBtn;
+    private readonly Button _modeClutchBtn;
+    private readonly Button _modeChaosBtn;
+    private readonly Label _resLbl;
+    private readonly Label _modeLbl;
+    private readonly Label _hintLbl;
+    private readonly Label _modesLbl;
+    private readonly Label _demoLbl;
     private readonly ProgressBar _updateProgress;
     private readonly LinkLabel _updateLink;
 
+    private bool _isTurkish = false;
     private string _latestTag = "";
     private string _patchDownloadUrl = "";
     private bool _updateReady = false;
@@ -51,7 +63,7 @@ internal sealed class LauncherForm : Form
         _baseDir = baseDir;
 
         Text = "CS16_rushVORTEX Launcher";
-        ClientSize = new Size(460, 568);
+        ClientSize = new Size(460, 682);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -90,6 +102,23 @@ internal sealed class LauncherForm : Form
         };
         Controls.Add(verLbl);
 
+        // Top-right Language Switcher Button (EN / TR)
+        _langBtn = new Button
+        {
+            Text = "EN | TR",
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Location = new Point(358, 22),
+            Size = new Size(78, 30),
+            BackColor = CardDark,
+            ForeColor = AccentAmber,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        _langBtn.FlatAppearance.BorderColor = AccentAmber;
+        _langBtn.FlatAppearance.BorderSize = 1;
+        _langBtn.Click += (s, e) => ToggleLanguage();
+        Controls.Add(_langBtn);
+
         // Settings Card
         var card = new Panel
         {
@@ -105,13 +134,14 @@ internal sealed class LauncherForm : Form
         Controls.Add(card);
 
         // Resolution
-        card.Controls.Add(new Label
+        _resLbl = new Label
         {
             Text = "Resolution",
             ForeColor = TextMuted,
             Location = new Point(16, 16),
             AutoSize = true
-        });
+        };
+        card.Controls.Add(_resLbl);
         _resCombo = new ComboBox
         {
             Location = new Point(16, 38),
@@ -134,13 +164,14 @@ internal sealed class LauncherForm : Form
         card.Controls.Add(_resCombo);
 
         // Display Mode
-        card.Controls.Add(new Label
+        _modeLbl = new Label
         {
             Text = "Display Mode",
             ForeColor = TextMuted,
             Location = new Point(214, 16),
             AutoSize = true
-        });
+        };
+        card.Controls.Add(_modeLbl);
         _modeCombo = new ComboBox
         {
             Location = new Point(214, 38),
@@ -185,7 +216,7 @@ internal sealed class LauncherForm : Form
         };
         card.Controls.Add(_highPrioChk);
 
-        var hintLbl = new Label
+        _hintLbl = new Label
         {
             Text = "In-Game Quick Command Menu: press [H] or [INS]",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
@@ -193,7 +224,7 @@ internal sealed class LauncherForm : Form
             Location = new Point(18, 184),
             AutoSize = true
         };
-        card.Controls.Add(hintLbl);
+        card.Controls.Add(_hintLbl);
 
         // Primary Play Button
         _playBtn = new Button
@@ -228,10 +259,53 @@ internal sealed class LauncherForm : Form
         _srvBtn.Click += (s, e) => LaunchLanServer();
         Controls.Add(_srvBtn);
 
+        // Quick Game Modes Card (1-Click Instant Presets)
+        var modesCard = new Panel
+        {
+            Location = new Point(24, 374),
+            Size = new Size(412, 104),
+            BackColor = CardDark
+        };
+        modesCard.Paint += (s, e) =>
+        {
+            using (var pen = new Pen(BorderCol, 1))
+                e.Graphics.DrawRectangle(pen, 0, 0, modesCard.Width - 1, modesCard.Height - 1);
+        };
+        Controls.Add(modesCard);
+
+        _modesLbl = new Label
+        {
+            Text = "Quick Game Modes (1-Click Instant Launch)",
+            ForeColor = TextMuted,
+            Location = new Point(14, 8),
+            AutoSize = true
+        };
+        modesCard.Controls.Add(_modesLbl);
+
+        _modeAwpBtn = CreateModeButton("AWP ARENA", new Point(14, 30), Color.FromArgb(245, 166, 35));
+        _modeAwpBtn.Click += (s, e) => LaunchQuickMode(
+            "sv_cheats 1\nmp_freezetime 0\nmp_forcerespawn 1\nmp_startmoney 16000\nmp_buytime 99\nmp_autoteambalance 1\nmp_limitteams 2\nbot_all_weapons\nbot_snipers_only 1\nbot_quota 8\nsv_restart 1\nmapchangecfgfile \"\"\n");
+        modesCard.Controls.Add(_modeAwpBtn);
+
+        _modeBhopBtn = CreateModeButton("KNIFE + BHOP", new Point(210, 30), Color.FromArgb(56, 189, 248));
+        _modeBhopBtn.Click += (s, e) => LaunchQuickMode(
+            "sv_autobunnyhopping 1\nsv_enablebunnyhopping 1\nsv_airaccelerate 100\nmp_freezetime 0\nbot_all_weapons\nbot_knives_only 1\nbot_quota 8\nsv_restart 1\nmapchangecfgfile \"\"\n");
+        modesCard.Controls.Add(_modeBhopBtn);
+
+        _modeClutchBtn = CreateModeButton("1v5 CLUTCH", new Point(14, 66), Color.FromArgb(239, 68, 68));
+        _modeClutchBtn.Click += (s, e) => LaunchQuickMode(
+            "mp_autoteambalance 0\nmp_limitteams 0\nbot_difficulty 3\nbot_all_weapons\nbot_kick\nbot_quota 0\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nbot_add_t\nmp_freezetime 2\nsv_restart 1\nmapchangecfgfile \"\"\n");
+        modesCard.Controls.Add(_modeClutchBtn);
+
+        _modeChaosBtn = CreateModeButton("CHAOS PARTY", new Point(210, 66), Color.FromArgb(192, 132, 252));
+        _modeChaosBtn.Click += (s, e) => LaunchQuickMode(
+            "cl_chaos_mode 1\nmp_freezetime 2\nbot_all_weapons\nbot_quota 9\nsv_restart 1\nmapchangecfgfile \"\"\n");
+        modesCard.Controls.Add(_modeChaosBtn);
+
         // Recorded Demos / Replay Card
         var demoCard = new Panel
         {
-            Location = new Point(24, 374),
+            Location = new Point(24, 488),
             Size = new Size(412, 86),
             BackColor = CardDark
         };
@@ -242,13 +316,14 @@ internal sealed class LauncherForm : Form
         };
         Controls.Add(demoCard);
 
-        demoCard.Controls.Add(new Label
+        _demoLbl = new Label
         {
             Text = "Recorded Demos (Replays — 0 FPS Lag)",
             ForeColor = TextMuted,
             Location = new Point(14, 10),
             AutoSize = true
-        });
+        };
+        demoCard.Controls.Add(_demoLbl);
 
         _demoCombo = new ComboBox
         {
@@ -261,7 +336,7 @@ internal sealed class LauncherForm : Form
         };
         demoCard.Controls.Add(_demoCombo);
 
-        var watchBtn = new Button
+        _watchBtn = new Button
         {
             Text = "WATCH",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
@@ -272,9 +347,9 @@ internal sealed class LauncherForm : Form
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand
         };
-        watchBtn.FlatAppearance.BorderSize = 0;
-        watchBtn.Click += (s, e) => WatchSelectedDemo();
-        demoCard.Controls.Add(watchBtn);
+        _watchBtn.FlatAppearance.BorderSize = 0;
+        _watchBtn.Click += (s, e) => WatchSelectedDemo();
+        demoCard.Controls.Add(_watchBtn);
 
         var refBtn = new Button
         {
@@ -298,7 +373,7 @@ internal sealed class LauncherForm : Form
         _updateLink = new LinkLabel
         {
             Text = "Checking GitHub for updates...",
-            Location = new Point(24, 476),
+            Location = new Point(24, 590),
             AutoSize = true,
             LinkColor = TextMuted,
             ActiveLinkColor = AccentAmber,
@@ -315,7 +390,7 @@ internal sealed class LauncherForm : Form
         {
             Text = "CHECK UPDATE",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            Location = new Point(304, 470),
+            Location = new Point(304, 584),
             Size = new Size(132, 30),
             BackColor = CardDark,
             ForeColor = TextLight,
@@ -336,7 +411,7 @@ internal sealed class LauncherForm : Form
 
         _updateProgress = new ProgressBar
         {
-            Location = new Point(24, 506),
+            Location = new Point(24, 620),
             Size = new Size(412, 12),
             Minimum = 0,
             Maximum = 100,
@@ -348,7 +423,7 @@ internal sealed class LauncherForm : Form
         var repoLink = new LinkLabel
         {
             Text = "github.com/rushVORTEX0/CS16_rushVORTEX",
-            Location = new Point(24, 530),
+            Location = new Point(24, 644),
             AutoSize = true,
             LinkColor = Color.FromArgb(56, 189, 248),
             ActiveLinkColor = Color.White,
@@ -359,6 +434,9 @@ internal sealed class LauncherForm : Form
             try { Process.Start(new ProcessStartInfo(RepoWebUrl) { UseShellExecute = true }); } catch { }
         };
         Controls.Add(repoLink);
+
+        LoadSavedLanguage();
+        ApplyLauncherLanguage();
 
         AcceptButton = _playBtn;
         Shown += (s, e) => CheckForUpdatesAsync(false);
@@ -587,6 +665,93 @@ internal sealed class LauncherForm : Form
         }
     }
 
+    private void LoadSavedLanguage()
+    {
+        try
+        {
+            string p = Path.Combine(_baseDir, "cstrike", "launcher_lang.txt");
+            if (File.Exists(p))
+                _isTurkish = File.ReadAllText(p).Trim().Equals("tr", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { }
+    }
+
+    private void ToggleLanguage()
+    {
+        _isTurkish = !_isTurkish;
+        try
+        {
+            string p = Path.Combine(_baseDir, "cstrike", "launcher_lang.txt");
+            File.WriteAllText(p, _isTurkish ? "tr" : "en");
+        }
+        catch { }
+        ApplyLauncherLanguage();
+    }
+
+    private Button CreateModeButton(string label, Point loc, Color accent)
+    {
+        var b = new Button
+        {
+            Text = label,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Location = loc,
+            Size = new Size(188, 28),
+            BackColor = BgDark,
+            ForeColor = accent,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
+        };
+        b.FlatAppearance.BorderColor = accent;
+        b.FlatAppearance.BorderSize = 1;
+        return b;
+    }
+
+    private void ApplyLauncherLanguage()
+    {
+        if (_isTurkish)
+        {
+            _langBtn.Text = "DİL: TR";
+            _resLbl.Text = "Çözünürlük";
+            _modeLbl.Text = "Ekran Modu";
+            _lowPcChk.Text = "Eski PC Ultra FPS Modu (Maksimum FPS)";
+            _perfOverlayChk.Text = "Canlı FPS / ms / Ping Göstergesi";
+            _highPrioChk.Text = "Yüksek CPU Önceliği + Raw Mouse (Sıfır Gecikme)";
+            _hintLbl.Text = "Oyun İçi Hızlı Komut Menüsü: [H] veya [INS]  |  Raund Bilgisi: [ALT]";
+            _playBtn.Text = "CS 1.6 OYNA";
+            _srvBtn.Text = "LAN SUNUCU";
+            _modesLbl.Text = "Hızlı Oyun Modları (Tek Tıkla Direkt Maça Gir)";
+            _modeAwpBtn.Text = "AWP ARENA";
+            _modeBhopBtn.Text = "BIÇAK + BHOP";
+            _modeClutchBtn.Text = "1v5 CLUTCH";
+            _modeChaosBtn.Text = "KAOS PARTİSİ";
+            _demoLbl.Text = "Kayıtlı Demolar (Tekrar İzle — 0 FPS Kaybı)";
+            _watchBtn.Text = "İZLE";
+            if (!_updateReady && !_isUpdating)
+                _updateBtn.Text = "GÜNCELLEME KONTROL";
+        }
+        else
+        {
+            _langBtn.Text = "LANG: EN";
+            _resLbl.Text = "Resolution";
+            _modeLbl.Text = "Display Mode";
+            _lowPcChk.Text = "Low-PC Ultra FPS Mode (Max FPS for older GPUs)";
+            _perfOverlayChk.Text = "Live Perf Overlay (FPS / Frame Time ms / Ping)";
+            _highPrioChk.Text = "High CPU Priority + Raw Mouse Input (Zero Lag)";
+            _hintLbl.Text = "In-Game Quick Command Menu: [H] or [INS]  |  Round Info: [ALT]";
+            _playBtn.Text = "PLAY CS 1.6";
+            _srvBtn.Text = "LAN SERVER";
+            _modesLbl.Text = "Quick Game Modes (1-Click Instant Launch)";
+            _modeAwpBtn.Text = "AWP ARENA";
+            _modeBhopBtn.Text = "KNIFE + BHOP";
+            _modeClutchBtn.Text = "1v5 CLUTCH";
+            _modeChaosBtn.Text = "CHAOS PARTY";
+            _demoLbl.Text = "Recorded Demos (Replays — 0 FPS Lag)";
+            _watchBtn.Text = "WATCH";
+            if (!_updateReady && !_isUpdating)
+                _updateBtn.Text = "CHECK UPDATE";
+        }
+    }
+
     private void RefreshDemos()
     {
         _demoCombo.Items.Clear();
@@ -637,7 +802,18 @@ internal sealed class LauncherForm : Form
         }
     }
 
-    private void LaunchGame()
+    private void LaunchQuickMode(string cfgContent)
+    {
+        try
+        {
+            string cfgPath = Path.Combine(_baseDir, "cstrike", "rv_mode.cfg");
+            File.WriteAllText(cfgPath, cfgContent);
+        }
+        catch { }
+        LaunchGame("+mapchangecfgfile rv_mode.cfg +map de_dust2");
+    }
+
+    private void LaunchGame(string extraArgs = "")
     {
         string enginePath = Path.Combine(_baseDir, "xash3d.exe");
         if (!File.Exists(enginePath))
@@ -646,7 +822,9 @@ internal sealed class LauncherForm : Form
             return;
         }
 
-        string args = "-game cstrike -console -noforcemparms -noforcemaccel -noforcemspd +exec autoexec.cfg";
+        string args = "-game cstrike -console -noforcemparms -noforcemaccel -noforcemspd +exec autoexec.cfg +sys_timescale 1";
+        if (string.IsNullOrEmpty(extraArgs))
+            args += " +cl_chaos_mode 0 +mapchangecfgfile \"\"";
         args += (_modeCombo.SelectedIndex == 0) ? " -fullscreen" : " -windowed";
 
         string resSel = _resCombo.SelectedItem as string ?? "";
@@ -655,9 +833,13 @@ internal sealed class LauncherForm : Form
             args += " -width " + rm.Groups[1].Value + " -height " + rm.Groups[2].Value;
 
         args += _perfOverlayChk.Checked ? " +cl_perf_overlay 1" : " +cl_perf_overlay 0";
+        args += _isTurkish ? " +cl_lang 1" : " +cl_lang 0";
 
         if (_lowPcChk.Checked)
             args += " +gl_vsync 0 +gl_check_errors 0 +gl_vbo 1 +gl_msaa 0 +gl_fog 0 +gl_anisotropy 0 +r_dynamic 0 +r_decals 0 +cl_tracers 0 +room_off 1 +fps_max 300";
+
+        if (!string.IsNullOrEmpty(extraArgs))
+            args += " " + extraArgs;
 
         try
         {
