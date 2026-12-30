@@ -1,0 +1,29 @@
+# Build outputs & binaries
+build/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.o
+*.lib
+*.exp
+*.so
+*.dylib
+
+# Proprietary game assets (not distributed in this repository)
+cstrike/
+valve/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE & OS files
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+Thumbs.db
+.DS_Store

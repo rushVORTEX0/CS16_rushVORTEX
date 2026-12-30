@@ -1,0 +1,1198 @@
+#include "hud.h"
+#include "cl_util.h"
+#include "triangleapi.h"
+#include "draw_util.h"
+#include "kbutton.h"
+#include "screenfade.h"
+#include "tactical_hud.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+
+extern float g_flPlayerSpeed;
+extern kbutton_t in_forward;
+extern kbutton_t in_back;
+extern kbutton_t in_moveleft;
+extern kbutton_t in_moveright;
+extern kbutton_t in_jump;
+extern kbutton_t in_duck;
+
+extern team_info_t g_TeamInfo[MAX_TEAMS + 1];
+extern hud_player_info_t g_PlayerInfoList[MAX_PLAYERS + 1];
+extern extra_player_info_t g_PlayerExtraInfo[MAX_PLAYERS + 1];
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static cvar_t *cl_hitmarker = NULL;
+static cvar_t *cl_kill_flash = NULL;
+static cvar_t *cl_killstreak_hud = NULL;
+static cvar_t *cl_speedometer = NULL;
+static cvar_t *cl_keystrokes = NULL;
+static cvar_t *cl_hud_stats = NULL;
+static cvar_t *cl_c4_timer = NULL;
+static cvar_t *cl_c4_duration = NULL;
+static cvar_t *cl_modern_hud = NULL;
+static cvar_t *cl_instant_console = NULL;
+static cvar_t *cl_dark_flash = NULL;
+static cvar_t *cl_tracers = NULL;
+static cvar_t *cl_pro_sounds = NULL;
+static cvar_t *cl_damage_log = NULL;
+static cvar_t *cl_modern_damage = NULL;
+static cvar_t *cl_clutch_hud = NULL;
+static cvar_t *cl_custom_sky = NULL;
+static float   g_flLastInstantCon = -1.0f;
+static char    g_szMapDefaultSky[64] = "";
+static char    g_szAppliedSky[64] = "";
+static bool    g_bSkyMapChanged = true;
+
+struct DamageArcEntry
+{
+	float origin[3];
+	bool  hasOrigin;
+	float endTime;
+	float duration;
+	float intensity;
+};
+
+static const int MAX_DMG_ARCS = 6;
+static DamageArcEntry g_DmgArcs[MAX_DMG_ARCS];
+
+static bool  g_bInClutch = false;
+static int   g_iClutchEnemies = 0;
+static float g_flClutchStart = -1.0f;
+
+static int  g_iRoundKills = 0;
+static int  g_iRoundHeadshots = 0;
+static int  g_iRoundDmgTaken = 0;
+static int  g_iRoundHitsTaken = 0;
+static bool g_bShowDeathSummary = false;
+static char g_szLastKiller[64] = "";
+static char g_szLastWeapon[32] = "";
+static bool g_bLastDeathHS = false;
+
+static float g_flHitmarkerEnd = -1.0f;
+static bool  g_bHitmarkerHS = false;
+static float g_flKillFlashEnd = -1.0f;
+
+static int   g_iKillStreak = 0;
+static float g_flKillStreakEnd = -1.0f;
+
+static bool  g_bBombPlanted = false;
+static float g_flBombPlantTime = 0.0f;
+static float g_flBombTotalDuration = 45.0f;
+
+static float g_flSmoothFPS = 60.0f;
+
+// Live state fed from HUD widgets when cl_modern_hud == 1
+static int   g_iHudHealth = 100;
+static int   g_iHudArmor = 0;
+static bool  g_bHudHasHelmet = false;
+static int   g_iHudClip = -1;
+static int   g_iHudReserve = 0;
+static bool  g_bHudHasAmmo = false;
+static int   g_iHudMaxClip = 30;
+static int   g_iHudMoney = 800;
+static int   g_iHudMoneyDelta = 0;
+static float g_flHudMoneyFade = 0.0f;
+static int   g_iHudTimerMin = 0;
+static int   g_iHudTimerSec = 0;
+static bool  g_bHudHasTimer = false;
+
+static void DrawAlphaRect( float x, float y, float w, float h, int r, int g, int b, int a )
+{
+	if ( a <= 0 || w <= 0.0f || h <= 0.0f )
+		return;
+
+	if ( g_iXash )
+	{
+		float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
+		float sx = x * s;
+		float sy = y * s;
+		float sw = w * s;
+		float sh = h * s;
+
+		gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
+		gEngfuncs.pTriAPI->Brightness( 1.0f );
+		gEngfuncs.pTriAPI->CullFace( TRI_NONE );
+		gRenderAPI.GL_SelectTexture( 0 );
+		gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
+		gEngfuncs.pTriAPI->Color4ub(
+			(unsigned char)bound( 0, r, 255 ),
+			(unsigned char)bound( 0, g, 255 ),
+			(unsigned char)bound( 0, b, 255 ),
+			(unsigned char)bound( 0, a, 255 ) );
+		DrawUtils::Draw2DQuad( sx, sy, sx + sw, sy + sh );
+		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+	}
+	else
+	{
+		FillRGBABlend( (int)x, (int)y, (int)w, (int)h, r, g, b, a );
+	}
+}
+
+static void DrawBorderRect( float x, float y, float w, float h, int r, int g, int b, int a )
+{
+	DrawAlphaRect( x, y, w, 1.0f, r, g, b, a );
+	DrawAlphaRect( x, y + h - 1.0f, w, 1.0f, r, g, b, a );
+	DrawAlphaRect( x, y, 1.0f, h, r, g, b, a );
+	DrawAlphaRect( x + w - 1.0f, y, 1.0f, h, r, g, b, a );
+}
+
+static void DrawDiagSegment( float x0, float y0, float x1, float y1, float halfThick, int r, int g, int b, int a )
+{
+	float dx = x1 - x0;
+	float dy = y1 - y0;
+	float len = sqrtf( dx * dx + dy * dy );
+	if ( len < 0.001f )
+		return;
+
+	float nx = -dy / len * halfThick;
+	float ny =  dx / len * halfThick;
+
+	if ( g_iXash )
+	{
+		gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
+		gEngfuncs.pTriAPI->Brightness( 1.0f );
+		gEngfuncs.pTriAPI->CullFace( TRI_NONE );
+		gRenderAPI.GL_SelectTexture( 0 );
+		gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
+		gEngfuncs.pTriAPI->Color4ub(
+			(unsigned char)bound( 0, r, 255 ),
+			(unsigned char)bound( 0, g, 255 ),
+			(unsigned char)bound( 0, b, 255 ),
+			(unsigned char)bound( 0, a, 255 ) );
+		gEngfuncs.pTriAPI->Begin( TRI_QUADS );
+		gEngfuncs.pTriAPI->Vertex3f( x0 + nx, y0 + ny, 0.0f );
+		gEngfuncs.pTriAPI->Vertex3f( x1 + nx, y1 + ny, 0.0f );
+		gEngfuncs.pTriAPI->Vertex3f( x1 - nx, y1 - ny, 0.0f );
+		gEngfuncs.pTriAPI->Vertex3f( x0 - nx, y0 - ny, 0.0f );
+		gEngfuncs.pTriAPI->End();
+		gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+	}
+}
+
+// --- Crisp Bold Vector Digit Renderer (CS2 esports aesthetic, zero additive blur) ---
+// Segments: bit0=top, bit1=tr, bit2=br, bit3=bot, bit4=bl, bit5=tl, bit6=mid
+static const unsigned char kSegMask[10] = {
+	0x3F, // 0
+	0x06, // 1
+	0x5B, // 2
+	0x4F, // 3
+	0x66, // 4
+	0x6D, // 5
+	0x7D, // 6
+	0x07, // 7
+	0x7F, // 8
+	0x6F, // 9
+};
+
+static void DrawSegGlyph( float x, float y, float w, float h, float t, unsigned char mask, int r, int g, int b, int a )
+{
+	float midY = y + ( h - t ) * 0.5f;
+	float halfH = ( h - t ) * 0.5f;
+
+	if ( mask & 0x01 ) DrawAlphaRect( x, y, w, t, r, g, b, a );                     // top
+	if ( mask & 0x02 ) DrawAlphaRect( x + w - t, y, t, halfH + t, r, g, b, a );     // top-right
+	if ( mask & 0x04 ) DrawAlphaRect( x + w - t, midY, t, halfH + t, r, g, b, a );  // bot-right
+	if ( mask & 0x08 ) DrawAlphaRect( x, y + h - t, w, t, r, g, b, a );             // bottom
+	if ( mask & 0x10 ) DrawAlphaRect( x, midY, t, halfH + t, r, g, b, a );          // bot-left
+	if ( mask & 0x20 ) DrawAlphaRect( x, y, t, halfH + t, r, g, b, a );             // top-left
+	if ( mask & 0x40 ) DrawAlphaRect( x, midY, w, t, r, g, b, a );                  // middle
+}
+
+static void DrawVectorDigit( float x, float y, float w, float h, float t, int d, int r, int g, int b, int a )
+{
+	if ( d < 0 || d > 9 )
+		return;
+	DrawSegGlyph( x + 1.0f, y + 1.0f, w, h, t, kSegMask[d], 0, 0, 0, (int)( a * 0.65f ) );
+	DrawSegGlyph( x, y, w, h, t, kSegMask[d], r, g, b, a );
+}
+
+static float MeasureVectorInt( int val, float dw, float gap )
+{
+	if ( val < 0 ) val = 0;
+	int digits = 1;
+	int tmp = val;
+	while ( tmp >= 10 ) { tmp /= 10; digits++; }
+	return digits * dw + ( digits - 1 ) * gap;
+}
+
+static float DrawVectorInt( float x, float y, float dw, float dh, float t, float gap, int val, int minDigits, int r, int g, int b, int a )
+{
+	if ( val < 0 ) val = 0;
+	char buf[16];
+	_snprintf( buf, sizeof( buf ) - 1, "%0*d", minDigits, val );
+	buf[sizeof( buf ) - 1] = '\0';
+
+	float cx = x;
+	for ( const char *p = buf; *p; p++ )
+	{
+		if ( *p >= '0' && *p <= '9' )
+			DrawVectorDigit( cx, y, dw, dh, t, *p - '0', r, g, b, a );
+		cx += dw + gap;
+	}
+	return cx;
+}
+
+static void DrawVectorColon( float x, float y, float h, float t, int r, int g, int b, int a )
+{
+	float dot = ( t < 2.0f ) ? 2.0f : t;
+	DrawAlphaRect( x, y + h * 0.25f, dot, dot, r, g, b, a );
+	DrawAlphaRect( x, y + h * 0.65f, dot, dot, r, g, b, a );
+}
+
+static void DrawVectorCrossIcon( float x, float y, float size, int r, int g, int b, int a )
+{
+	float thick = ( size * 0.30f );
+	if ( thick < 2.0f ) thick = 2.0f;
+	float off = ( size - thick ) * 0.5f;
+	DrawAlphaRect( x + off, y, thick, size, r, g, b, a );
+	DrawAlphaRect( x, y + off, size, thick, r, g, b, a );
+}
+
+static void DrawVectorShieldIcon( float x, float y, float size, bool hasHelmet, int r, int g, int b, int a )
+{
+	float w = size;
+	float h = size;
+	DrawBorderRect( x, y + ( hasHelmet ? 3.0f : 1.0f ), w, h - ( hasHelmet ? 4.0f : 2.0f ), r, g, b, a );
+	DrawAlphaRect( x + 2.0f, y + ( hasHelmet ? 5.0f : 3.0f ), w - 4.0f, h - ( hasHelmet ? 8.0f : 6.0f ), r, g, b, (int)( a * 0.45f ) );
+	if ( hasHelmet )
+		DrawAlphaRect( x + 2.0f, y, w - 4.0f, 2.0f, r, g, b, a );
+}
+
+static void DrawDollarIcon( float x, float y, float w, float h, float t, int r, int g, int b, int a )
+{
+	DrawSegGlyph( x, y, w, h, t, 0x6D, r, g, b, a ); // 'S'
+	DrawAlphaRect( x + ( w - t ) * 0.5f, y - 1.5f, t, h + 3.0f, r, g, b, a );
+}
+
+static void SyncInstantConsoleCvar( void )
+{
+	if ( !cl_instant_console )
+		return;
+	float cur = cl_instant_console->value != 0.0f ? 1.0f : 0.0f;
+	if ( cur != g_flLastInstantCon )
+	{
+		g_flLastInstantCon = cur;
+		gEngfuncs.Cvar_Set( "scr_conspeed", cur > 0.5f ? "99999" : "600" );
+	}
+}
+
+static void DrawTaperedDamageArc( float cx, float cy, float radius, float centerAngleRad, float halfSweepRad, float maxThick, int r, int g, int b, int a )
+{
+	if ( !g_iXash || a <= 0 )
+		return;
+
+	const int segs = 10;
+	gEngfuncs.pTriAPI->RenderMode( kRenderTransTexture );
+	gEngfuncs.pTriAPI->Brightness( 1.0f );
+	gEngfuncs.pTriAPI->CullFace( TRI_NONE );
+	gRenderAPI.GL_SelectTexture( 0 );
+	gRenderAPI.GL_Bind( 0, gHUD.m_WhiteTex );
+	gEngfuncs.pTriAPI->Color4ub(
+		(unsigned char)bound( 0, r, 255 ),
+		(unsigned char)bound( 0, g, 255 ),
+		(unsigned char)bound( 0, b, 255 ),
+		(unsigned char)bound( 0, a, 255 ) );
+
+	gEngfuncs.pTriAPI->Begin( TRI_QUADS );
+	for ( int i = 0; i < segs; i++ )
+	{
+		float f0 = (float)i / (float)segs * 2.0f - 1.0f;
+		float f1 = (float)( i + 1 ) / (float)segs * 2.0f - 1.0f;
+		float a0 = centerAngleRad + f0 * halfSweepRad;
+		float a1 = centerAngleRad + f1 * halfSweepRad;
+
+		float c0 = cosf( f0 * (float)M_PI * 0.5f );
+		float c1 = cosf( f1 * (float)M_PI * 0.5f );
+		if ( c0 < 0.0f ) c0 = 0.0f;
+		if ( c1 < 0.0f ) c1 = 0.0f;
+
+		float t0 = 0.6f + ( maxThick - 0.6f ) * powf( c0, 1.4f );
+		float t1 = 0.6f + ( maxThick - 0.6f ) * powf( c1, 1.4f );
+
+		float peak0 = ( i == segs / 2 ) ? ( maxThick * 0.9f ) : 0.0f;
+		float peak1 = ( i + 1 == segs / 2 ) ? ( maxThick * 0.9f ) : 0.0f;
+
+		float ux0 = cosf( a0 ), uy0 = sinf( a0 );
+		float ux1 = cosf( a1 ), uy1 = sinf( a1 );
+
+		float rIn0  = radius - t0 * 0.45f;
+		float rOut0 = radius + t0 * 0.55f + peak0;
+		float rIn1  = radius - t1 * 0.45f;
+		float rOut1 = radius + t1 * 0.55f + peak1;
+
+		gEngfuncs.pTriAPI->Vertex3f( cx + ux0 * rIn0,  cy + uy0 * rIn0,  0.0f );
+		gEngfuncs.pTriAPI->Vertex3f( cx + ux0 * rOut0, cy + uy0 * rOut0, 0.0f );
+		gEngfuncs.pTriAPI->Vertex3f( cx + ux1 * rOut1, cy + uy1 * rOut1, 0.0f );
+		gEngfuncs.pTriAPI->Vertex3f( cx + ux1 * rIn1,  cy + uy1 * rIn1,  0.0f );
+	}
+	gEngfuncs.pTriAPI->End();
+	gEngfuncs.pTriAPI->RenderMode( kRenderNormal );
+}
+
+static bool IsSafeSkyName( const char *name )
+{
+	if ( !name || !name[0] || strlen( name ) >= 56 )
+		return false;
+	for ( const char *p = name; *p; p++ )
+	{
+		unsigned char ch = (unsigned char)*p;
+		if ( !( ( ch >= 'a' && ch <= 'z' ) || ( ch >= 'A' && ch <= 'Z' ) || ( ch >= '0' && ch <= '9' ) || ch == '_' || ch == '-' ) )
+			return false;
+	}
+	return true;
+}
+
+static void SyncCustomSkyCvar( void )
+{
+	if ( !g_iXash || !cl_custom_sky || !cl_custom_sky->string )
+		return;
+
+	if ( g_bSkyMapChanged )
+	{
+		const char *mapSky = gEngfuncs.pfnGetCvarString( "sv_skyname" );
+		if ( mapSky && mapSky[0] )
+			strncpy( g_szMapDefaultSky, mapSky, sizeof( g_szMapDefaultSky ) - 1 );
+		else
+			strncpy( g_szMapDefaultSky, "desert", sizeof( g_szMapDefaultSky ) - 1 );
+		g_szMapDefaultSky[sizeof( g_szMapDefaultSky ) - 1] = '\0';
+		g_bSkyMapChanged = false;
+	}
+
+	const char *desired = cl_custom_sky->string;
+	if ( !stricmp( desired, g_szAppliedSky ) )
+		return;
+
+	bool isDefault = ( !desired[0] || !stricmp( desired, "default" ) || !stricmp( desired, "0" ) );
+	bool hadOverride = ( g_szAppliedSky[0] != '\0' && stricmp( g_szAppliedSky, "default" ) != 0 && stricmp( g_szAppliedSky, "0" ) != 0 );
+
+	strncpy( g_szAppliedSky, desired, sizeof( g_szAppliedSky ) - 1 );
+	g_szAppliedSky[sizeof( g_szAppliedSky ) - 1] = '\0';
+
+	if ( isDefault )
+	{
+		if ( hadOverride && IsSafeSkyName( g_szMapDefaultSky ) )
+		{
+			char cmd[96];
+			_snprintf( cmd, sizeof( cmd ) - 1, "loadsky %s\n", g_szMapDefaultSky );
+			cmd[sizeof( cmd ) - 1] = '\0';
+			gEngfuncs.pfnClientCmd( cmd );
+		}
+		return;
+	}
+
+	if ( !IsSafeSkyName( desired ) )
+		return;
+
+	char cmd[96];
+	_snprintf( cmd, sizeof( cmd ) - 1, "loadsky %s\n", desired );
+	cmd[sizeof( cmd ) - 1] = '\0';
+	gEngfuncs.pfnClientCmd( cmd );
+}
+
+void TacticalHUD_Init( void )
+{
+	cl_hitmarker       = CVAR_CREATE( "cl_hitmarker", "1", FCVAR_ARCHIVE );
+	cl_kill_flash      = CVAR_CREATE( "cl_kill_flash", "1", FCVAR_ARCHIVE );
+	cl_killstreak_hud  = CVAR_CREATE( "cl_killstreak_hud", "1", FCVAR_ARCHIVE );
+	cl_speedometer     = CVAR_CREATE( "cl_speedometer", "1", FCVAR_ARCHIVE );
+	cl_keystrokes      = CVAR_CREATE( "cl_keystrokes", "0", FCVAR_ARCHIVE );
+	cl_hud_stats       = CVAR_CREATE( "cl_hud_stats", "1", FCVAR_ARCHIVE );
+	cl_c4_timer        = CVAR_CREATE( "cl_c4_timer", "1", FCVAR_ARCHIVE );
+	cl_c4_duration     = CVAR_CREATE( "cl_c4_duration", "45", FCVAR_ARCHIVE );
+	cl_modern_hud      = CVAR_CREATE( "cl_modern_hud", "1", FCVAR_ARCHIVE );
+	cl_instant_console = CVAR_CREATE( "cl_instant_console", "1", FCVAR_ARCHIVE );
+	cl_dark_flash      = CVAR_CREATE( "cl_dark_flash", "1", FCVAR_ARCHIVE );
+	cl_tracers         = CVAR_CREATE( "cl_tracers", "1", FCVAR_ARCHIVE );
+	cl_pro_sounds      = CVAR_CREATE( "cl_pro_sounds", "1", FCVAR_ARCHIVE );
+	cl_damage_log      = CVAR_CREATE( "cl_damage_log", "1", FCVAR_ARCHIVE );
+	cl_modern_damage   = CVAR_CREATE( "cl_modern_damage", "1", FCVAR_ARCHIVE );
+	cl_clutch_hud      = CVAR_CREATE( "cl_clutch_hud", "1", FCVAR_ARCHIVE );
+	cl_custom_sky      = CVAR_CREATE( "cl_custom_sky", "default", FCVAR_ARCHIVE );
+
+	g_flLastInstantCon = -1.0f;
+	g_bSkyMapChanged = true;
+	g_szAppliedSky[0] = '\0';
+	g_szMapDefaultSky[0] = '\0';
+	memset( g_DmgArcs, 0, sizeof( g_DmgArcs ) );
+	SyncInstantConsoleCvar();
+}
+
+void TacticalHUD_VidInit( void )
+{
+	g_flHitmarkerEnd = -1.0f;
+	g_flKillFlashEnd = -1.0f;
+	g_flKillStreakEnd = -1.0f;
+	g_iKillStreak = 0;
+	g_bBombPlanted = false;
+	g_bHudHasTimer = false;
+	g_bInClutch = false;
+	g_iClutchEnemies = 0;
+	g_flClutchStart = -1.0f;
+	g_bSkyMapChanged = true;
+	g_szAppliedSky[0] = '\0';
+	g_szMapDefaultSky[0] = '\0';
+	memset( g_DmgArcs, 0, sizeof( g_DmgArcs ) );
+}
+
+bool TacticalHUD_IsModernDamage( void )
+{
+	return ( cl_modern_damage && cl_modern_damage->value != 0.0f && g_iXash );
+}
+
+void TacticalHUD_OnLocalDamageDir( int damageTaken, const float *vecFrom )
+{
+	if ( damageTaken <= 0 )
+		return;
+
+	int slot = 0;
+	float oldestEnd = g_DmgArcs[0].endTime;
+	for ( int i = 0; i < MAX_DMG_ARCS; i++ )
+	{
+		if ( gHUD.m_flTime >= g_DmgArcs[i].endTime )
+		{
+			slot = i;
+			break;
+		}
+		if ( g_DmgArcs[i].endTime < oldestEnd )
+		{
+			oldestEnd = g_DmgArcs[i].endTime;
+			slot = i;
+		}
+	}
+
+	float dur = bound( 0.75f, 0.70f + damageTaken * 0.008f, 1.25f );
+	g_DmgArcs[slot].duration = dur;
+	g_DmgArcs[slot].endTime = gHUD.m_flTime + dur;
+	g_DmgArcs[slot].intensity = bound( 0.55f, 0.45f + damageTaken / 55.0f, 1.0f );
+
+	if ( vecFrom && ( vecFrom[0] * vecFrom[0] + vecFrom[1] * vecFrom[1] + vecFrom[2] * vecFrom[2] ) > 0.01f )
+	{
+		g_DmgArcs[slot].origin[0] = vecFrom[0];
+		g_DmgArcs[slot].origin[1] = vecFrom[1];
+		g_DmgArcs[slot].origin[2] = vecFrom[2];
+		g_DmgArcs[slot].hasOrigin = true;
+	}
+	else
+	{
+		g_DmgArcs[slot].hasOrigin = false;
+	}
+}
+
+bool TacticalHUD_IsModernHud( void )
+{
+	return ( cl_modern_hud && cl_modern_hud->value != 0.0f );
+}
+
+void TacticalHUD_SetHealth( int hp ) { g_iHudHealth = hp; }
+void TacticalHUD_SetArmor( int armor, bool hasHelmet ) { g_iHudArmor = armor; g_bHudHasHelmet = hasHelmet; }
+void TacticalHUD_SetAmmo( int clip, int reserve, bool hasAmmo, int maxClipHint )
+{
+	g_iHudClip = clip;
+	g_iHudReserve = reserve;
+	g_bHudHasAmmo = hasAmmo;
+	if ( maxClipHint > 0 ) g_iHudMaxClip = maxClipHint;
+}
+void TacticalHUD_SetMoney( int money, int delta, float fade )
+{
+	g_iHudMoney = money;
+	g_iHudMoneyDelta = delta;
+	g_flHudMoneyFade = fade;
+}
+void TacticalHUD_SetTimer( int minutes, int seconds )
+{
+	g_iHudTimerMin = minutes;
+	g_iHudTimerSec = seconds;
+	g_bHudHasTimer = true;
+}
+
+void TacticalHUD_OnLocalKill( bool headshot )
+{
+	g_flHitmarkerEnd = gHUD.m_flTime + ( headshot ? 0.26f : 0.20f );
+	g_bHitmarkerHS = headshot;
+	g_flKillFlashEnd = gHUD.m_flTime + 0.22f;
+
+	g_iRoundKills++;
+	if ( headshot ) g_iRoundHeadshots++;
+
+	g_iKillStreak++;
+	if ( g_iKillStreak >= 2 )
+		g_flKillStreakEnd = gHUD.m_flTime + 2.5f;
+
+	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+	{
+		if ( g_iKillStreak == 5 )
+			PlaySound( "rushvortex/ace_chord.wav", 0.85f );
+		else if ( headshot )
+			PlaySound( "rushvortex/hs_dink.wav", 0.80f );
+		else
+			PlaySound( "rushvortex/kill_tick.wav", 0.65f );
+	}
+}
+
+void TacticalHUD_OnLocalDamage( int damageTaken )
+{
+	if ( damageTaken > 0 )
+	{
+		g_iRoundDmgTaken += damageTaken;
+		g_iRoundHitsTaken++;
+	}
+}
+
+void TacticalHUD_OnLocalDeath( void )
+{
+	g_iKillStreak = 0;
+	g_flKillStreakEnd = -1.0f;
+}
+
+void TacticalHUD_OnLocalDeathEx( const char *killerName, const char *weaponName, bool headshot )
+{
+	TacticalHUD_OnLocalDeath();
+	strncpy( g_szLastKiller, ( killerName && killerName[0] ) ? killerName : "World", sizeof( g_szLastKiller ) - 1 );
+	g_szLastKiller[sizeof( g_szLastKiller ) - 1] = '\0';
+	strncpy( g_szLastWeapon, ( weaponName && weaponName[0] ) ? weaponName : "unknown", sizeof( g_szLastWeapon ) - 1 );
+	g_szLastWeapon[sizeof( g_szLastWeapon ) - 1] = '\0';
+	g_bLastDeathHS = headshot;
+	g_bShowDeathSummary = true;
+}
+
+void TacticalHUD_OnRoundReset( void )
+{
+	g_iKillStreak = 0;
+	g_flKillStreakEnd = -1.0f;
+	g_flHitmarkerEnd = -1.0f;
+	g_flKillFlashEnd = -1.0f;
+	g_bBombPlanted = false;
+	g_iRoundKills = 0;
+	g_iRoundHeadshots = 0;
+	g_iRoundDmgTaken = 0;
+	g_iRoundHitsTaken = 0;
+	g_bShowDeathSummary = false;
+	g_bInClutch = false;
+	g_iClutchEnemies = 0;
+	g_flClutchStart = -1.0f;
+	memset( g_DmgArcs, 0, sizeof( g_DmgArcs ) );
+}
+
+void TacticalHUD_OnBombPlanted( void )
+{
+	g_bBombPlanted = true;
+	g_flBombPlantTime = gHUD.m_flTime;
+	float mpC4 = gEngfuncs.pfnGetCvarFloat( "mp_c4timer" );
+	if ( mpC4 >= 10.0f && mpC4 <= 120.0f )
+		g_flBombTotalDuration = mpC4;
+	else if ( cl_c4_duration && cl_c4_duration->value >= 10.0f )
+		g_flBombTotalDuration = cl_c4_duration->value;
+	else
+		g_flBombTotalDuration = 45.0f;
+}
+
+void TacticalHUD_OnBombCleared( void )
+{
+	g_bBombPlanted = false;
+}
+
+int TacticalHUD_GetHudAlpha( int baseAlpha )
+{
+	if ( !TacticalHUD_IsModernHud() )
+		return baseAlpha;
+	return ( baseAlpha < 235 ) ? 235 : baseAlpha;
+}
+
+void TacticalHUD_DrawHudCard( int x, int y, int w, int h, bool alert )
+{
+	if ( !TacticalHUD_IsModernHud() || w <= 0 || h <= 0 )
+		return;
+	int ar = alert ? 255 : 245;
+	int ag = alert ? 68  : 166;
+	int ab = alert ? 82  : 35;
+	DrawAlphaRect( (float)x, (float)y, (float)w, (float)h, 11, 14, 20, 210 );
+	DrawBorderRect( (float)x, (float)y, (float)w, (float)h, 48, 60, 78, 185 );
+	DrawAlphaRect( (float)x, (float)y, (float)w, 2.0f, ar, ag, ab, 240 );
+}
+
+void TacticalHUD_DrawBackPanels( float flTime )
+{
+	(void)flTime;
+}
+
+static void GetTeamScores( int &tScore, int &ctScore )
+{
+	tScore = 0;
+	ctScore = 0;
+	for ( int i = 1; i <= MAX_TEAMS; i++ )
+	{
+		if ( !g_TeamInfo[i].name[0] )
+			continue;
+		if ( !stricmp( g_TeamInfo[i].name, "TERRORIST" ) )
+			tScore = g_TeamInfo[i].frags;
+		else if ( !stricmp( g_TeamInfo[i].name, "CT" ) )
+			ctScore = g_TeamInfo[i].frags;
+	}
+}
+
+void TacticalHUD_DrawOverlays( float flTime )
+{
+	SyncInstantConsoleCvar();
+	SyncCustomSkyCvar();
+
+	// Eye-friendly dark flashbang replacement
+	if ( cl_dark_flash && cl_dark_flash->value != 0.0f )
+	{
+		screenfade_t sf;
+		gEngfuncs.pfnGetScreenFade( &sf );
+		if ( sf.fadealpha > 0 && sf.fader >= 225 && sf.fadeg >= 225 && sf.fadeb >= 225 )
+		{
+			sf.fader = 14;
+			sf.fadeg = 16;
+			sf.fadeb = 22;
+			gEngfuncs.pfnSetScreenFade( &sf );
+		}
+	}
+
+	// Smooth FPS tracking
+	if ( gHUD.m_flTimeDelta > 0.0001f && gHUD.m_flTimeDelta < 1.0f )
+	{
+		float inst = 1.0f / (float)gHUD.m_flTimeDelta;
+		g_flSmoothFPS = g_flSmoothFPS * 0.92f + inst * 0.08f;
+	}
+
+	const bool isModern = TacticalHUD_IsModernHud();
+	const bool isPlaying = ( !g_iUser1 && ( gHUD.m_iWeaponBits & ( 1 << WEAPON_SUIT ) ) );
+
+	// --- UNIFIED PRO CS2-STYLE VECTOR HUD ---
+	if ( isModern )
+	{
+		// 1. Top-Center Pro Match Header: [ T ]  [ MM:SS or C4 ]  [ CT ]
+		int tScore = 0, ctScore = 0;
+		GetTeamScores( tScore, ctScore );
+
+		float hy = 8.0f;
+		float hh = 30.0f;
+		float sideW = 46.0f;
+		bool showC4 = ( cl_c4_timer && cl_c4_timer->value && g_bBombPlanted );
+		float midW = showC4 ? 156.0f : 86.0f;
+		float totalW = sideW + 2.0f + midW + 2.0f + sideW;
+		float hx = ( ScreenWidth - totalW ) * 0.5f;
+
+		// Left pill: T Score (Amber)
+		DrawAlphaRect( hx, hy, sideW, hh, 11, 14, 20, 215 );
+		DrawBorderRect( hx, hy, sideW, hh, 48, 60, 78, 185 );
+		DrawAlphaRect( hx, hy, sideW, 2.0f, 245, 166, 35, 255 );
+		float twT = MeasureVectorInt( tScore, 9.0f, 2.5f );
+		DrawVectorInt( hx + ( sideW - twT ) * 0.5f, hy + 8.0f, 9.0f, 15.0f, 2.5f, 2.5f, tScore, 1, 245, 178, 60, 255 );
+
+		// Center pill: Timer or C4 Countdown
+		float mx = hx + sideW + 2.0f;
+		DrawAlphaRect( mx, hy, midW, hh, 11, 14, 20, 225 );
+		DrawBorderRect( mx, hy, midW, hh, 48, 60, 78, 195 );
+
+		if ( showC4 )
+		{
+			float rem = g_flBombTotalDuration - ( flTime - g_flBombPlantTime );
+			if ( rem <= 0.0f )
+			{
+				g_bBombPlanted = false;
+			}
+			else
+			{
+				float frac = bound( 0.0f, rem / g_flBombTotalDuration, 1.0f );
+				int br = 245, bg = 166, bb = 35;
+				if ( rem < 5.0f )
+				{
+					bool pulse = ( (int)( flTime * 8.0f ) & 1 ) != 0;
+					br = 255; bg = pulse ? 40 : 120; bb = pulse ? 55 : 85;
+				}
+				else if ( rem < 10.0f )
+				{
+					br = 255; bg = 110; bb = 30;
+				}
+				DrawAlphaRect( mx, hy, midW, 2.0f, br, bg, bb, 255 );
+				DrawAlphaRect( mx + 2.0f, hy + hh - 4.0f, ( midW - 4.0f ) * frac, 2.5f, br, bg, bb, 255 );
+
+				char c4Buf[32];
+				_snprintf( c4Buf, sizeof( c4Buf ) - 1, "C4  %.1fs", rem );
+				c4Buf[sizeof( c4Buf ) - 1] = '\0';
+				int cw = DrawUtils::ConsoleStringLen( c4Buf );
+				DrawUtils::SetConsoleTextColor( br / 255.0f, bg / 255.0f, bb / 255.0f );
+				DrawUtils::DrawConsoleString( (int)( mx + ( midW - cw ) * 0.5f ), (int)( hy + 7.0f ), c4Buf );
+			}
+		}
+		else if ( g_bHudHasTimer )
+		{
+			bool urgent = ( g_iHudTimerMin == 0 && g_iHudTimerSec <= 10 );
+			int tr = urgent ? 255 : 242;
+			int tg = urgent ? 68  : 246;
+			int tb = urgent ? 82  : 252;
+			DrawAlphaRect( mx, hy, midW, 2.0f, urgent ? 255 : 142, urgent ? 68 : 158, urgent ? 82 : 180, 220 );
+
+			float clockW = 9.0f * 4 + 2.0f * 2 + 7.0f; // MM:SS
+			float cx0 = mx + ( midW - clockW ) * 0.5f;
+			DrawVectorInt( cx0, hy + 8.0f, 9.0f, 15.0f, 2.4f, 2.0f, g_iHudTimerMin, 2, tr, tg, tb, 255 );
+			DrawVectorColon( cx0 + 22.0f, hy + 8.0f, 15.0f, 2.5f, tr, tg, tb, 255 );
+			DrawVectorInt( cx0 + 27.0f, hy + 8.0f, 9.0f, 15.0f, 2.4f, 2.0f, g_iHudTimerSec, 2, tr, tg, tb, 255 );
+		}
+
+		// Right pill: CT Score (Blue)
+		float rx = mx + midW + 2.0f;
+		DrawAlphaRect( rx, hy, sideW, hh, 11, 14, 20, 215 );
+		DrawBorderRect( rx, hy, sideW, hh, 48, 60, 78, 185 );
+		DrawAlphaRect( rx, hy, sideW, 2.0f, 74, 158, 255, 255 );
+		float twCT = MeasureVectorInt( ctScore, 9.0f, 2.5f );
+		DrawVectorInt( rx + ( sideW - twCT ) * 0.5f, hy + 8.0f, 9.0f, 15.0f, 2.5f, 2.5f, ctScore, 1, 95, 175, 255, 255 );
+
+		// 2. Bottom-Left Unified Pro Vitals Card (HP | Armor)
+		if ( isPlaying && !( gHUD.m_iHideHUDDisplay & HIDEHUD_HEALTH ) )
+		{
+			float vx = 18.0f;
+			float vy = (float)( ScreenHeight - 66 );
+			float vw = 266.0f;
+			float vh = 48.0f;
+
+			int hp = bound( 0, g_iHudHealth, 999 );
+			int ap = bound( 0, g_iHudArmor, 999 );
+			bool lowHp = ( hp > 0 && hp <= 25 );
+			bool pulse = lowHp && ( ( (int)( flTime * 6.0f ) & 1 ) != 0 );
+
+			DrawAlphaRect( vx, vy, vw, vh, 11, 14, 20, 215 );
+			DrawBorderRect( vx, vy, vw, vh, lowHp ? 255 : 48, lowHp ? 68 : 60, lowHp ? 82 : 78, 195 );
+			DrawAlphaRect( vx, vy, vw, 2.0f, lowHp ? 255 : 245, lowHp ? 68 : 166, lowHp ? 82 : 35, 235 );
+
+			// HP Section
+			int hpR = lowHp ? 255 : ( hp <= 50 ? 245 : 242 );
+			int hpG = lowHp ? ( pulse ? 120 : 68 ) : ( hp <= 50 ? 185 : 246 );
+			int hpB = lowHp ? ( pulse ? 120 : 82 ) : ( hp <= 50 ? 55  : 252 );
+			int icR = lowHp ? 255 : ( hp <= 50 ? 245 : 74 );
+			int icG = lowHp ? 68  : ( hp <= 50 ? 185 : 222 );
+			int icB = lowHp ? 82  : ( hp <= 50 ? 55  : 128 );
+
+			DrawVectorCrossIcon( vx + 14.0f, vy + 15.0f, 16.0f, icR, icG, icB, 255 );
+			float hpW = MeasureVectorInt( hp, 13.0f, 3.0f );
+			DrawVectorInt( vx + 118.0f - hpW, vy + 11.0f, 13.0f, 22.0f, 3.2f, 3.0f, hp, 1, hpR, hpG, hpB, 255 );
+
+			// HP Progress bar
+			float hpFrac = bound( 0.0f, hp / 100.0f, 1.0f );
+			DrawAlphaRect( vx + 10.0f, vy + vh - 7.0f, 112.0f, 3.0f, 28, 36, 48, 220 );
+			DrawAlphaRect( vx + 10.0f, vy + vh - 7.0f, 112.0f * hpFrac, 3.0f, icR, icG, icB, 255 );
+
+			// Vertical divider
+			DrawAlphaRect( vx + 132.0f, vy + 9.0f, 1.0f, vh - 18.0f, 52, 65, 84, 180 );
+
+			// Armor Section
+			int apR = ap > 0 ? 242 : 110;
+			int apG = ap > 0 ? 246 : 122;
+			int apB = ap > 0 ? 252 : 140;
+			int shR = ap > 0 ? 74  : 90;
+			int shG = ap > 0 ? 158 : 102;
+			int shB = ap > 0 ? 255 : 120;
+
+			DrawVectorShieldIcon( vx + 148.0f, vy + 14.0f, 17.0f, g_bHudHasHelmet && ap > 0, shR, shG, shB, 255 );
+			float apW = MeasureVectorInt( ap, 13.0f, 3.0f );
+			DrawVectorInt( vx + 252.0f - apW, vy + 11.0f, 13.0f, 22.0f, 3.2f, 3.0f, ap, 1, apR, apG, apB, 255 );
+
+			// Armor Progress bar
+			float apFrac = bound( 0.0f, ap / 100.0f, 1.0f );
+			DrawAlphaRect( vx + 144.0f, vy + vh - 7.0f, 112.0f, 3.0f, 28, 36, 48, 220 );
+			DrawAlphaRect( vx + 144.0f, vy + vh - 7.0f, 112.0f * apFrac, 3.0f, 74, 158, 255, 255 );
+		}
+
+		// 3. Bottom-Right Unified Pro Economy & Ammo Cluster
+		if ( isPlaying && !( gHUD.m_iHideHUDDisplay & HIDEHUD_MONEY ) )
+		{
+			float mw = 136.0f;
+			float mh = 26.0f;
+			float mxPos = (float)( ScreenWidth - 18 ) - mw;
+			float myPos = (float)( ScreenHeight - 98 );
+
+			DrawAlphaRect( mxPos, myPos, mw, mh, 11, 14, 20, 210 );
+			DrawBorderRect( mxPos, myPos, mw, mh, 48, 60, 78, 185 );
+			DrawAlphaRect( mxPos, myPos, mw, 2.0f, 74, 222, 128, 235 );
+
+			DrawDollarIcon( mxPos + 12.0f, myPos + 7.0f, 8.0f, 13.0f, 2.0f, 74, 222, 128, 255 );
+			float monW = MeasureVectorInt( g_iHudMoney, 9.0f, 2.5f );
+			DrawVectorInt( mxPos + mw - 12.0f - monW, myPos + 7.0f, 9.0f, 13.0f, 2.2f, 2.5f, g_iHudMoney, 1, 115, 235, 155, 255 );
+
+			if ( g_iHudMoneyDelta != 0 && g_flHudMoneyFade > 0.0f )
+			{
+				char dBuf[24];
+				_snprintf( dBuf, sizeof( dBuf ) - 1, "%s$%d", g_iHudMoneyDelta > 0 ? "+" : "-", g_iHudMoneyDelta > 0 ? g_iHudMoneyDelta : -g_iHudMoneyDelta );
+				dBuf[sizeof( dBuf ) - 1] = '\0';
+				int dw = DrawUtils::ConsoleStringLen( dBuf );
+				if ( g_iHudMoneyDelta > 0 )
+					DrawUtils::SetConsoleTextColor( 0.29f, 0.87f, 0.50f );
+				else
+					DrawUtils::SetConsoleTextColor( 1.0f, 0.30f, 0.34f );
+				DrawUtils::DrawConsoleString( (int)( mxPos - dw - 8.0f ), (int)( myPos + 6.0f ), dBuf );
+			}
+		}
+
+		if ( isPlaying && !( gHUD.m_iHideHUDDisplay & HIDEHUD_WEAPONS ) )
+		{
+			float aw = 220.0f;
+			float ah = 48.0f;
+			float ax = (float)( ScreenWidth - 18 ) - aw;
+			float ay = (float)( ScreenHeight - 66 );
+
+			bool lowAmmo = ( g_bHudHasAmmo && g_iHudClip >= 0 && g_iHudClip <= 3 );
+
+			DrawAlphaRect( ax, ay, aw, ah, 11, 14, 20, 215 );
+			DrawBorderRect( ax, ay, aw, ah, lowAmmo ? 255 : 48, lowAmmo ? 68 : 60, lowAmmo ? 82 : 78, 195 );
+			DrawAlphaRect( ax, ay, aw, 2.0f, lowAmmo ? 255 : 245, lowAmmo ? 68 : 166, lowAmmo ? 82 : 35, 235 );
+
+			if ( g_bHudHasAmmo && g_iHudClip >= 0 )
+			{
+				int cr = lowAmmo ? 255 : 242;
+				int cg = lowAmmo ? 68  : 246;
+				int cb = lowAmmo ? 82  : 252;
+
+				float clipW = MeasureVectorInt( g_iHudClip, 14.0f, 3.0f );
+				float resW  = MeasureVectorInt( g_iHudReserve, 10.0f, 2.5f );
+				float rightEdge = ax + aw - 16.0f;
+				float resX = rightEdge - resW;
+				float divX = resX - 14.0f;
+				float clipX = divX - 12.0f - clipW;
+
+				DrawVectorInt( clipX, ay + 10.0f, 14.0f, 24.0f, 3.4f, 3.0f, g_iHudClip, 1, cr, cg, cb, 255 );
+				DrawAlphaRect( divX, ay + 14.0f, 2.0f, 18.0f, 92, 108, 130, 200 );
+				DrawVectorInt( resX, ay + 14.0f, 10.0f, 17.0f, 2.4f, 2.5f, g_iHudReserve, 1, 165, 180, 200, 255 );
+
+				float maxC = ( g_iHudMaxClip > 0 ) ? (float)g_iHudMaxClip : 30.0f;
+				float amFrac = bound( 0.0f, g_iHudClip / maxC, 1.0f );
+				DrawAlphaRect( ax + 12.0f, ay + ah - 7.0f, aw - 24.0f, 3.0f, 28, 36, 48, 220 );
+				DrawAlphaRect( ax + 12.0f, ay + ah - 7.0f, ( aw - 24.0f ) * amFrac, 3.0f,
+					lowAmmo ? 255 : 245, lowAmmo ? 68 : 166, lowAmmo ? 82 : 35, 255 );
+			}
+			else if ( g_bHudHasAmmo )
+			{
+				float resW = MeasureVectorInt( g_iHudReserve, 14.0f, 3.0f );
+				DrawVectorInt( ax + ( aw - resW ) * 0.5f, ay + 10.0f, 14.0f, 24.0f, 3.4f, 3.0f, g_iHudReserve, 1, 242, 246, 252, 255 );
+			}
+			else
+			{
+				const char *tag = "MELEE / EQUIP";
+				int tw = DrawUtils::ConsoleStringLen( tag );
+				DrawUtils::SetConsoleTextColor( 0.62f, 0.70f, 0.80f );
+				DrawUtils::DrawConsoleString( (int)( ax + ( aw - tw ) * 0.5f ), (int)( ay + 16.0f ), tag );
+			}
+		}
+	}
+
+	// --- Top-Left Compact FPS + rushVORTEX Badge (below radar) ---
+	if ( cl_hud_stats && cl_hud_stats->value )
+	{
+		char statsBuf[64];
+		_snprintf( statsBuf, sizeof( statsBuf ) - 1, "%d FPS  |  rushVORTEX", (int)( g_flSmoothFPS + 0.5f ) );
+		statsBuf[sizeof( statsBuf ) - 1] = '\0';
+
+		int tw = DrawUtils::ConsoleStringLen( statsBuf );
+		int boxW = tw + 20;
+		int boxH = 20;
+		int bx = 12;
+		int by = isModern ? 150 : 12;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)boxW, (float)boxH, 11, 14, 20, 195 );
+		DrawBorderRect( (float)bx, (float)by, (float)boxW, (float)boxH, 48, 60, 78, 175 );
+		DrawAlphaRect( (float)bx, (float)by, 3.0f, (float)boxH, 245, 166, 35, 255 );
+
+		DrawUtils::SetConsoleTextColor( 0.90f, 0.93f, 0.97f );
+		DrawUtils::DrawConsoleString( bx + 10, by + 3, statsBuf );
+	}
+
+	// --- Bhop Speedometer (u/s) + Optional Keystrokes ---
+	if ( cl_speedometer && cl_speedometer->value && isPlaying )
+	{
+		float speed = g_flPlayerSpeed;
+		char spdBuf[32];
+		_snprintf( spdBuf, sizeof( spdBuf ) - 1, "%d u/s", (int)( speed + 0.5f ) );
+		spdBuf[sizeof( spdBuf ) - 1] = '\0';
+
+		int sr = 232, sg = 238, sb = 246;
+		if ( speed >= 320.0f )      { sr = 74;  sg = 240; sb = 140; }
+		else if ( speed >= 285.0f ) { sr = 245; sg = 186; sb = 45;  }
+		else if ( speed >= 255.0f ) { sr = 74;  sg = 195; sb = 255; }
+
+		int sw = 96;
+		int sh = 24;
+		int sx = ( ScreenWidth - sw ) / 2;
+		int sy = isModern ? ( ScreenHeight - 44 ) : ( ScreenHeight - (int)( gHUD.m_iFontHeight * 1.5f ) - 42 );
+
+		DrawAlphaRect( (float)sx, (float)sy, (float)sw, (float)sh, 11, 14, 20, 195 );
+		float spFrac = bound( 0.0f, speed / 360.0f, 1.0f );
+		DrawAlphaRect( (float)( sx + 1 ), (float)( sy + sh - 3 ), (float)( ( sw - 2 ) * spFrac ), 2.0f, sr, sg, sb, 250 );
+		DrawBorderRect( (float)sx, (float)sy, (float)sw, (float)sh, 48, 60, 78, 185 );
+
+		int tw = DrawUtils::ConsoleStringLen( spdBuf );
+		DrawUtils::SetConsoleTextColor( sr / 255.0f, sg / 255.0f, sb / 255.0f );
+		DrawUtils::DrawConsoleString( sx + ( sw - tw ) / 2, sy + 4, spdBuf );
+
+		if ( cl_keystrokes && cl_keystrokes->value )
+		{
+			struct KeyTile { const char *label; bool down; int dx; int dy; int w; };
+			KeyTile tiles[6] = {
+				{ "W",   ( in_forward.state & 1 ) != 0,   24,  0, 22 },
+				{ "A",   ( in_moveleft.state & 1 ) != 0,   0, 22, 22 },
+				{ "S",   ( in_back.state & 1 ) != 0,      24, 22, 22 },
+				{ "D",   ( in_moveright.state & 1 ) != 0, 48, 22, 22 },
+				{ "JMP", ( in_jump.state & 1 ) != 0,       0, 44, 34 },
+				{ "DK",  ( in_duck.state & 1 ) != 0,      36, 44, 34 },
+			};
+			int kx = sx + sw + 14;
+			int ky = sy - 40;
+			for ( int i = 0; i < 6; i++ )
+			{
+				int tx = kx + tiles[i].dx;
+				int ty = ky + tiles[i].dy;
+				int tw2 = tiles[i].w;
+				int th2 = 20;
+				if ( tiles[i].down )
+				{
+					DrawAlphaRect( (float)tx, (float)ty, (float)tw2, (float)th2, 245, 166, 35, 235 );
+					DrawBorderRect( (float)tx, (float)ty, (float)tw2, (float)th2, 255, 225, 130, 255 );
+					DrawUtils::SetConsoleTextColor( 0.05f, 0.06f, 0.08f );
+				}
+				else
+				{
+					DrawAlphaRect( (float)tx, (float)ty, (float)tw2, (float)th2, 11, 14, 20, 190 );
+					DrawBorderRect( (float)tx, (float)ty, (float)tw2, (float)th2, 48, 60, 78, 175 );
+					DrawUtils::SetConsoleTextColor( 0.78f, 0.84f, 0.92f );
+				}
+				int lw = DrawUtils::ConsoleStringLen( tiles[i].label );
+				DrawUtils::DrawConsoleString( tx + ( tw2 - lw ) / 2, ty + 3, tiles[i].label );
+			}
+		}
+	}
+
+	// --- Kill Edge Vignette Flash (Subtle Hairline Pulse) ---
+	if ( cl_kill_flash && cl_kill_flash->value && flTime < g_flKillFlashEnd )
+	{
+		float alphaFrac = bound( 0.0f, ( g_flKillFlashEnd - flTime ) / 0.22f, 1.0f );
+		float eased = alphaFrac * alphaFrac;
+		int a = (int)( eased * ( g_bHitmarkerHS ? 30.0f : 22.0f ) );
+		int fr = g_bHitmarkerHS ? 255 : 245;
+		int fg = g_bHitmarkerHS ? 72  : 175;
+		int fb = g_bHitmarkerHS ? 82  : 55;
+		float edge = 6.0f;
+		DrawAlphaRect( 0.0f, 0.0f, (float)ScreenWidth, edge, fr, fg, fb, a );
+		DrawAlphaRect( 0.0f, (float)ScreenHeight - edge, (float)ScreenWidth, edge, fr, fg, fb, a );
+		DrawAlphaRect( 0.0f, 0.0f, edge, (float)ScreenHeight, fr, fg, fb, a );
+		DrawAlphaRect( (float)ScreenWidth - edge, 0.0f, edge, (float)ScreenHeight, fr, fg, fb, a );
+	}
+
+	// --- Kill / Headshot Hitmarker (Sleek Razor-Thin Esports Style) ---
+	if ( cl_hitmarker && cl_hitmarker->value && flTime < g_flHitmarkerEnd )
+	{
+		float dur = g_bHitmarkerHS ? 0.26f : 0.20f;
+		float frac = bound( 0.0f, ( g_flHitmarkerEnd - flTime ) / dur, 1.0f );
+		float t = 1.0f - frac;
+		float ease = 1.0f - ( 1.0f - t ) * ( 1.0f - t );
+		float fade = frac * frac;
+		int a = (int)( fade * ( g_bHitmarkerHS ? 230.0f : 205.0f ) );
+
+		float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
+		float cx = (float)( ScreenWidth / 2 ) * s;
+		float cy = (float)( ScreenHeight / 2 ) * s;
+
+		if ( g_bHitmarkerHS )
+		{
+			float inner = 4.0f + ease * 2.0f;
+			float outer = inner + 5.8f;
+			float halfT = 0.68f;
+			DrawDiagSegment( cx - outer, cy - outer, cx - inner, cy - inner, halfT, 255, 68, 78, a );
+			DrawDiagSegment( cx + inner, cy - inner, cx + outer, cy - outer, halfT, 255, 68, 78, a );
+			DrawDiagSegment( cx - outer, cy + outer, cx - inner, cy + inner, halfT, 255, 68, 78, a );
+			DrawDiagSegment( cx + inner, cy + inner, cx + outer, cy + outer, halfT, 255, 68, 78, a );
+
+			float tipIn = outer + 1.8f;
+			float tipOut = outer + 3.6f;
+			int tipA = (int)( a * 0.65f );
+			DrawDiagSegment( cx - tipOut, cy - tipOut, cx - tipIn, cy - tipIn, 0.50f, 255, 225, 170, tipA );
+			DrawDiagSegment( cx + tipIn, cy - tipIn, cx + tipOut, cy - tipOut, 0.50f, 255, 225, 170, tipA );
+			DrawDiagSegment( cx - tipOut, cy + tipOut, cx - tipIn, cy + tipIn, 0.50f, 255, 225, 170, tipA );
+			DrawDiagSegment( cx + tipIn, cy + tipIn, cx + tipOut, cy + tipOut, 0.50f, 255, 225, 170, tipA );
+		}
+		else
+		{
+			float inner = 3.5f + ease * 1.6f;
+			float outer = inner + 4.4f;
+			float halfT = 0.55f;
+			DrawDiagSegment( cx - outer, cy - outer, cx - inner, cy - inner, halfT, 244, 247, 252, a );
+			DrawDiagSegment( cx + inner, cy - inner, cx + outer, cy - outer, halfT, 244, 247, 252, a );
+			DrawDiagSegment( cx - outer, cy + outer, cx - inner, cy + inner, halfT, 244, 247, 252, a );
+			DrawDiagSegment( cx + inner, cy + inner, cx + outer, cy + outer, halfT, 244, 247, 252, a );
+		}
+	}
+
+	// --- Modern 360 Directional Damage Arcs ---
+	if ( TacticalHUD_IsModernDamage() && isPlaying )
+	{
+		float s = ( gHUD.m_flScale > 0.0f ) ? gHUD.m_flScale : 1.0f;
+		float cx = (float)( ScreenWidth / 2 ) * s;
+		float cy = (float)( ScreenHeight / 2 ) * s;
+		float radius = 64.0f * s;
+		vec3_t forward, right, up;
+		AngleVectors( gHUD.m_vecAngles, forward, right, up );
+
+		for ( int i = 0; i < MAX_DMG_ARCS; i++ )
+		{
+			if ( flTime >= g_DmgArcs[i].endTime || g_DmgArcs[i].duration <= 0.0f )
+				continue;
+
+			float frac = bound( 0.0f, ( g_DmgArcs[i].endTime - flTime ) / g_DmgArcs[i].duration, 1.0f );
+			int a = (int)( frac * frac * g_DmgArcs[i].intensity * 215.0f );
+
+			if ( g_DmgArcs[i].hasOrigin )
+			{
+				vec3_t delta;
+				delta.x = g_DmgArcs[i].origin[0] - gHUD.m_vecOrigin.x;
+				delta.y = g_DmgArcs[i].origin[1] - gHUD.m_vecOrigin.y;
+				delta.z = g_DmgArcs[i].origin[2] - gHUD.m_vecOrigin.z;
+				float len = delta.Length();
+				if ( len > 0.01f )
+				{
+					delta = delta * ( 1.0f / len );
+					float front = DotProduct( delta, forward );
+					float side  = DotProduct( delta, right );
+					float screenAng = atan2f( -front, side );
+					DrawTaperedDamageArc( cx, cy, radius, screenAng, 0.34f, 3.4f * s, 255, 58, 70, a );
+				}
+			}
+			else
+			{
+				DrawTaperedDamageArc( cx, cy, radius, (float)M_PI * 0.5f, 0.42f, 2.8f * s, 255, 58, 70, a / 2 );
+			}
+		}
+	}
+
+	// --- 1vX CLUTCH Live Banner ---
+	if ( cl_clutch_hud && cl_clutch_hud->value != 0.0f && isPlaying && gHUD.m_Teamplay && gHUD.m_Health.m_iHealth > 0 )
+	{
+		cl_entity_t *lp = gEngfuncs.GetLocalPlayer();
+		int localIdx = lp ? lp->index : 0;
+		int myTeam = ( localIdx >= 1 && localIdx <= MAX_PLAYERS ) ? g_PlayerExtraInfo[localIdx].teamnumber : 0;
+		if ( ( myTeam == TEAM_TERRORIST || myTeam == TEAM_CT ) && !g_PlayerExtraInfo[localIdx].dead )
+		{
+			gHUD.m_Scoreboard.GetAllPlayersInfo();
+			int totalAllies = 0, aliveAllies = 0, aliveEnemies = 0;
+			int enemyTeam = ( myTeam == TEAM_TERRORIST ) ? TEAM_CT : TEAM_TERRORIST;
+			for ( int i = 1; i <= MAX_PLAYERS; i++ )
+			{
+				if ( i == localIdx || !g_PlayerInfoList[i].name || !g_PlayerInfoList[i].name[0] )
+					continue;
+				int t = g_PlayerExtraInfo[i].teamnumber;
+				if ( t == myTeam )
+				{
+					totalAllies++;
+					if ( !g_PlayerExtraInfo[i].dead )
+						aliveAllies++;
+				}
+				else if ( t == enemyTeam && !g_PlayerExtraInfo[i].dead )
+				{
+					aliveEnemies++;
+				}
+			}
+
+			if ( totalAllies >= 1 && aliveAllies == 0 && aliveEnemies >= 1 )
+			{
+				if ( !g_bInClutch )
+				{
+					g_bInClutch = true;
+					g_flClutchStart = flTime;
+					if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
+						PlaySound( "rushvortex/kill_tick.wav", 0.40f );
+				}
+				g_iClutchEnemies = aliveEnemies;
+
+				float age = flTime - g_flClutchStart;
+				float pulse = ( age < 2.0f ) ? ( 0.65f + 0.35f * sinf( age * 8.0f ) ) : 1.0f;
+				int ba = (int)( 235.0f * pulse );
+
+				float pw = 128.0f, ph = 22.0f;
+				float px = ( ScreenWidth - pw ) * 0.5f;
+				float py = isModern ? 42.0f : 12.0f;
+
+				DrawAlphaRect( px, py, pw, ph, 10, 14, 21, 212 );
+				DrawBorderRect( px, py, pw, ph, 255, 76, 86, ba );
+				DrawAlphaRect( px, py, pw, 2.0f, 255, 68, 82, 255 );
+
+				char cBuf[32];
+				_snprintf( cBuf, sizeof( cBuf ) - 1, "1v%d CLUTCH", g_iClutchEnemies );
+				cBuf[sizeof( cBuf ) - 1] = '\0';
+				int tw = DrawUtils::ConsoleStringLen( cBuf );
+				DrawUtils::SetConsoleTextColor( 1.0f, 0.72f, 0.28f );
+				DrawUtils::DrawConsoleString( (int)( px + ( pw - tw ) * 0.5f ), (int)( py + 4.0f ), cBuf );
+			}
+			else
+			{
+				g_bInClutch = false;
+				g_iClutchEnemies = 0;
+			}
+		}
+		else
+		{
+			g_bInClutch = false;
+			g_iClutchEnemies = 0;
+		}
+	}
+	else
+	{
+		g_bInClutch = false;
+		g_iClutchEnemies = 0;
+	}
+
+	// --- Kill Streak Banner ---
+	if ( cl_killstreak_hud && cl_killstreak_hud->value && g_iKillStreak >= 2 && flTime < g_flKillStreakEnd )
+	{
+		float frac = bound( 0.0f, ( g_flKillStreakEnd - flTime ) / 0.8f, 1.0f );
+		int a = (int)( frac * 235.0f );
+		const char *label = "DOUBLE KILL";
+		if ( g_iKillStreak == 3 )      label = "TRIPLE KILL";
+		else if ( g_iKillStreak == 4 ) label = "QUADRA KILL";
+		else if ( g_iKillStreak == 5 ) label = "ACE!  (5K)";
+		else if ( g_iKillStreak > 5 )  label = "UNSTOPPABLE!";
+
+		int tw = DrawUtils::ConsoleStringLen( label );
+		int bw = tw + 44;
+		int bh = 28;
+		int bx = ( ScreenWidth - bw ) / 2;
+		int by = g_bInClutch ? 72 : 64;
+
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, (float)bh, 11, 14, 20, (int)( a * 0.92f ) );
+		DrawAlphaRect( (float)bx, (float)by, (float)bw, 2.0f, 245, 166, 35, a );
+		DrawAlphaRect( (float)bx, (float)( by + bh - 2 ), (float)bw, 2.0f, 245, 166, 35, a );
+
+		DrawUtils::SetConsoleTextColor( 1.0f, 0.78f, 0.25f );
+		DrawUtils::DrawConsoleString( bx + ( bw - tw ) / 2, by + 7, label );
+	}
+
+	// --- Death / Round Combat Summary Card ---
+	if ( cl_damage_log && cl_damage_log->value != 0.0f && g_bShowDeathSummary && gHUD.m_Health.m_iHealth <= 0 )
+	{
+		float cx = 18.0f;
+		float cy = (float)( ScreenHeight - 148 );
+		float cw = 290.0f;
+		float ch = 72.0f;
+
+		DrawAlphaRect( cx, cy, cw, ch, 11, 14, 20, 222 );
+		DrawBorderRect( cx, cy, cw, ch, 255, 68, 82, 205 );
+		DrawAlphaRect( cx, cy, cw, 2.0f, 255, 68, 82, 255 );
+
+		char l1[96], l2[64], l3[64];
+		_snprintf( l1, sizeof( l1 ) - 1, "ELIMINATED: %s (%s%s)", g_szLastKiller, g_szLastWeapon, g_bLastDeathHS ? " HS" : "" );
+		l1[sizeof( l1 ) - 1] = '\0';
+		_snprintf( l2, sizeof( l2 ) - 1, "ROUND KILLS: %d  (%d HS)", g_iRoundKills, g_iRoundHeadshots );
+		l2[sizeof( l2 ) - 1] = '\0';
+		_snprintf( l3, sizeof( l3 ) - 1, "DAMAGE TAKEN: %d HP  (%d HITS)", g_iRoundDmgTaken, g_iRoundHitsTaken );
+		l3[sizeof( l3 ) - 1] = '\0';
+
+		DrawUtils::SetConsoleTextColor( 1.0f, 0.36f, 0.42f );
+		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 10 ), l1 );
+		DrawUtils::SetConsoleTextColor( 0.96f, 0.72f, 0.25f );
+		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 30 ), l2 );
+		DrawUtils::SetConsoleTextColor( 0.85f, 0.90f, 0.96f );
+		DrawUtils::DrawConsoleString( (int)( cx + 10 ), (int)( cy + 49 ), l3 );
+	}
+}
