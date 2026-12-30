@@ -35,6 +35,7 @@ internal sealed class LauncherForm : Form
 
     private string _latestTag = "";
     private string _patchDownloadUrl = "";
+    private bool _updateReady = false;
     private bool _isUpdating = false;
 
     private static readonly Color BgDark      = Color.FromArgb(15, 23, 42);
@@ -312,18 +313,25 @@ internal sealed class LauncherForm : Form
 
         _updateBtn = new Button
         {
-            Text = "UPDATE GAME",
+            Text = "CHECK UPDATE",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            Location = new Point(312, 470),
-            Size = new Size(124, 30),
-            BackColor = AccentGreen,
-            ForeColor = Color.White,
+            Location = new Point(304, 470),
+            Size = new Size(132, 30),
+            BackColor = CardDark,
+            ForeColor = TextLight,
             FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand,
-            Visible = false
+            Visible = true
         };
-        _updateBtn.FlatAppearance.BorderSize = 0;
-        _updateBtn.Click += (s, e) => StartAutoUpdate();
+        _updateBtn.FlatAppearance.BorderColor = BorderCol;
+        _updateBtn.FlatAppearance.BorderSize = 1;
+        _updateBtn.Click += (s, e) =>
+        {
+            if (_updateReady)
+                StartAutoUpdate();
+            else
+                CheckForUpdatesAsync(true);
+        };
         Controls.Add(_updateBtn);
 
         _updateProgress = new ProgressBar
@@ -353,11 +361,18 @@ internal sealed class LauncherForm : Form
         Controls.Add(repoLink);
 
         AcceptButton = _playBtn;
-        Shown += (s, e) => CheckForUpdatesAsync();
+        Shown += (s, e) => CheckForUpdatesAsync(false);
     }
 
-    private void CheckForUpdatesAsync()
+    private void CheckForUpdatesAsync(bool manualClick)
     {
+        if (_isUpdating) return;
+        if (manualClick)
+        {
+            _updateLink.Text = "Checking GitHub for updates...";
+            _updateLink.LinkColor = TextMuted;
+            _updateBtn.Enabled = false;
+        }
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
@@ -392,21 +407,29 @@ internal sealed class LauncherForm : Form
 
                         _latestTag = latest;
                         _patchDownloadUrl = patchUrl;
+                        _updateReady = isNewer;
 
                         BeginInvoke((Action)(() =>
                         {
+                            _updateBtn.Enabled = true;
                             if (isNewer)
                             {
-                                _updateLink.Text = "New update ready: " + latest;
+                                _updateLink.Text = "Update available: " + latest;
                                 _updateLink.LinkColor = AccentAmber;
                                 _updateBtn.Text = "UPDATE " + latest;
-                                _updateBtn.Visible = true;
+                                _updateBtn.BackColor = AccentGreen;
+                                _updateBtn.ForeColor = Color.White;
+                                _updateBtn.FlatAppearance.BorderSize = 0;
                             }
                             else
                             {
                                 _updateLink.Text = "Up to date (" + CurrentVersion + ")";
                                 _updateLink.LinkColor = AccentGreen;
-                                _updateBtn.Visible = false;
+                                _updateBtn.Text = "CHECK UPDATE";
+                                _updateBtn.BackColor = CardDark;
+                                _updateBtn.ForeColor = TextLight;
+                                _updateBtn.FlatAppearance.BorderColor = BorderCol;
+                                _updateBtn.FlatAppearance.BorderSize = 1;
                             }
                         }));
                         return;
@@ -422,7 +445,8 @@ internal sealed class LauncherForm : Form
             {
                 BeginInvoke((Action)(() =>
                 {
-                    _updateLink.Text = "Version " + CurrentVersion + " (View Releases on GitHub)";
+                    _updateBtn.Enabled = true;
+                    _updateLink.Text = "Version " + CurrentVersion + " (Offline)";
                     _updateLink.LinkColor = TextMuted;
                 }));
             }
