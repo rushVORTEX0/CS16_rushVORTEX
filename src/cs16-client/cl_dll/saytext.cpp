@@ -389,12 +389,27 @@ void CHudSayText :: SayTextPrint( const char *pszBuf, int iBufSize, int clientIn
 	g_pflNameColors[i] = NULL;
 
 #if 1
-	// if it's a say message, search for the players name in the string
+	// Unique vibrant color per player slot (so every player writes in a different color!)
+	static float s_PlayerChatPalette[12][3] = {
+		{ 0.35f, 0.85f, 1.00f }, // 1: Cyan
+		{ 1.00f, 0.72f, 0.22f }, // 2: Amber Gold
+		{ 1.00f, 0.42f, 0.48f }, // 3: Coral Red
+		{ 0.78f, 0.52f, 1.00f }, // 4: Neon Purple
+		{ 0.32f, 0.95f, 0.62f }, // 5: Emerald Mint
+		{ 1.00f, 0.48f, 0.82f }, // 6: Hot Pink
+		{ 0.45f, 0.68f, 1.00f }, // 7: Sky Blue
+		{ 1.00f, 0.56f, 0.25f }, // 8: Bright Orange
+		{ 0.68f, 0.96f, 0.32f }, // 9: Lime
+		{ 0.28f, 0.92f, 0.88f }, // 10: Turquoise
+		{ 0.95f, 0.62f, 0.98f }, // 11: Lavender
+		{ 1.00f, 0.86f, 0.38f }, // 12: Lemon Gold
+	};
+
 	if ( clientIndex > 0 && clientIndex <= MAX_PLAYERS )
 	{
 		GetPlayerInfo( clientIndex, &g_PlayerInfoList[clientIndex] );
 		const char *pName = g_PlayerInfoList[clientIndex].name;
-		g_pflNameColors[i] = GetClientColor( clientIndex );
+		g_pflNameColors[i] = s_PlayerChatPalette[( clientIndex - 1 ) % 12];
 
 		if ( pName )
 		{

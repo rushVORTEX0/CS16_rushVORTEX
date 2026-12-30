@@ -883,7 +883,7 @@ void CMenuCommandPanel::_Init()
 	// Col 2: Party & Co-op Modes
 	int ly2 = 170;
 
-	gunGameBtn.SetNameAndStatus( "Gun Game (12-Weapon Ladder)", "Every kill upgrades your weapon! Final Golden Knife kill wins!" );
+	gunGameBtn.SetNameAndStatus( "Gun Game (25-Weapon Ladder)", "2 kills per weapon, 1 kill on final Golden Knife to WIN!" );
 	gunGameBtn.SetRect( c2, ly2, w, 42 ); ly2 += 54;
 	gunGameBtn.onReleased.pExtra = this;
 	SET_EVENT_MULTI( gunGameBtn.onReleased, { ((CMenuCommandPanel*)pExtra)->ExecCmd( "gungame_start\n", true ); } );
@@ -1092,7 +1092,7 @@ void CMenuCommandPanel::ApplyLanguage()
 	duelRifleBtn.SetNameAndStatus(     tr ? "1v1 Tufek ($16,000, Botsuz)"  : "1v1 Rifle ($16,000, No Bots)",  tr ? "Botlari atar, $16,000 ile normal satin alma acar." : "Kick bots, $16,000 & normal buying for 1v1!" );
 	duelKnifeBhopBtn.SetNameAndStatus( tr ? "1v1 Bicak + Bhop (Botsuz)"    : "1v1 Knife + Bhop (No Bots)",    tr ? "Botlari atar, Sadece Bicak + Auto-Bhop acar." : "Kick bots, Knives Only + Auto-Bhop!" );
 	duelChaosBtn.SetNameAndStatus(     tr ? "1v1 Kaos Duellosu (Botsuz)"   : "1v1 Chaos Duel (No Bots)",      tr ? "Botlari atar, her raund rastgele Kaos kurali acar." : "Kick bots & enable Chaos Round Mode for 1v1!" );
-	gunGameBtn.SetNameAndStatus(       tr ? "Silah Yarisi (12 Seviye)"     : "Gun Game (12-Weapon Ladder)",   tr ? "Her kill silah atlatir! Son Altin Bicak kill'i kazandirir!" : "Every kill upgrades your weapon! Final Golden Knife kill wins!" );
+	gunGameBtn.SetNameAndStatus(       tr ? "Silah Yarisi (25 Seviye)"     : "Gun Game (25-Weapon Ladder)",   tr ? "Her silahta 2 kill, son Altin Bicakta 1 kill ile KAZAN!" : "2 kills per weapon, 1 kill on final Golden Knife to WIN!" );
 	hideSeekBtn.SetNameAndStatus(      tr ? "Saklambac Modu (Hide & Seek)" : "Hide & Seek LAN Mode",          tr ? "Sadece bicak, el feneri, bhop ve hafif yercekimi!" : "Knives only, flashlight ON, Bhop & light gravity!" );
 	coop2v8Btn.SetNameAndStatus(       tr ? "CO-OP: 2v8 Botlara Karsi"     : "CO-OP: 2v8 vs Expert Bots",     tr ? "Ikiniz de CT gecin — karsiya 8 Expert T botu!" : "Both friends join CT against 8 Expert Terrorist bots!" );
 	gunGameChk.SetNameAndStatus(       tr ? "Silah Yarisi Modu Aktif"      : "Gun Game Mode Active",          "cl_gungame" );
