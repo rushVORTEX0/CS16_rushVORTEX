@@ -4,7 +4,9 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
@@ -16,7 +18,7 @@ using System.Windows.Forms;
 
 internal sealed class LauncherForm : Form
 {
-    private const string CurrentVersion = "v1.0.8";
+    private const string CurrentVersion = "v1.0.9";
     private const string ReleasesApiUrl = "https://api.github.com/repos/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string ReleasesWebUrl = "https://github.com/rushVORTEX0/CS16_rushVORTEX/releases/latest";
     private const string RepoWebUrl     = "https://github.com/rushVORTEX0/CS16_rushVORTEX";
@@ -42,16 +44,23 @@ internal sealed class LauncherForm : Form
     private readonly Button _applyProfBtn;
     private readonly Button _exportCfgBtn;
     private readonly Button _importCfgBtn;
+    private readonly Button _lanJoinBtn;
+    private readonly Button _lanScanBtn;
+    private readonly Label _lanStatusLbl;
     private readonly Label _resLbl;
     private readonly Label _modeLbl;
     private readonly Label _hintLbl;
     private readonly Label _modesLbl;
     private readonly Label _profileLbl;
+    private readonly Label _lanTitleLbl;
     private readonly Label _demoLbl;
     private readonly ProgressBar _updateProgress;
     private readonly LinkLabel _updateLink;
 
     private bool _isTurkish = false;
+    private string _foundLanIp = "";
+    private string _foundLanInfo = "";
+    private bool _lanScanning = false;
     private string _latestTag = "";
     private string _patchDownloadUrl = "";
     private bool _updateReady = false;
@@ -70,7 +79,7 @@ internal sealed class LauncherForm : Form
         _baseDir = baseDir;
 
         Text = "CS16_rushVORTEX Launcher";
-        ClientSize = new Size(460, 744);
+        ClientSize = new Size(460, 822);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -377,10 +386,55 @@ internal sealed class LauncherForm : Form
         _importCfgBtn.Click += (s, e) => ImportConfigBackup();
         profCard.Controls.Add(_importCfgBtn);
 
+        // Auto Same-Wi-Fi LAN Room Finder Card (#1)
+        var lanCard = new Panel
+        {
+            Location = new Point(24, 570),
+            Size = new Size(412, 68),
+            BackColor = CardDark
+        };
+        lanCard.Paint += (s, e) =>
+        {
+            using (var pen = new Pen(BorderCol, 1))
+                e.Graphics.DrawRectangle(pen, 0, 0, lanCard.Width - 1, lanCard.Height - 1);
+        };
+        Controls.Add(lanCard);
+
+        _lanTitleLbl = new Label
+        {
+            Text = "Same-Wi-Fi LAN Auto-Finder (Zero IP Needed)",
+            ForeColor = TextMuted,
+            Location = new Point(14, 8),
+            AutoSize = true
+        };
+        lanCard.Controls.Add(_lanTitleLbl);
+
+        _lanStatusLbl = new Label
+        {
+            Text = "Scanning LAN...",
+            ForeColor = TextLight,
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Location = new Point(14, 36),
+            Size = new Size(216, 20),
+            AutoEllipsis = true
+        };
+        lanCard.Controls.Add(_lanStatusLbl);
+
+        _lanJoinBtn = CreateModeButton("JOIN LAN", new Point(236, 30), AccentGreen);
+        _lanJoinBtn.Size = new Size(94, 28);
+        _lanJoinBtn.Enabled = false;
+        _lanJoinBtn.Click += (s, e) => JoinFoundLanRoom();
+        lanCard.Controls.Add(_lanJoinBtn);
+
+        _lanScanBtn = CreateModeButton("SCAN", new Point(336, 30), Color.FromArgb(56, 189, 248));
+        _lanScanBtn.Size = new Size(62, 28);
+        _lanScanBtn.Click += (s, e) => ScanLanRoomsAsync();
+        lanCard.Controls.Add(_lanScanBtn);
+
         // Recorded Demos / Replay Card
         var demoCard = new Panel
         {
-            Location = new Point(24, 570),
+            Location = new Point(24, 648),
             Size = new Size(412, 82),
             BackColor = CardDark
         };
@@ -448,7 +502,7 @@ internal sealed class LauncherForm : Form
         _updateLink = new LinkLabel
         {
             Text = "Checking GitHub for updates...",
-            Location = new Point(24, 664),
+            Location = new Point(24, 742),
             AutoSize = true,
             LinkColor = TextMuted,
             ActiveLinkColor = AccentAmber,
@@ -465,7 +519,7 @@ internal sealed class LauncherForm : Form
         {
             Text = "CHECK UPDATE",
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-            Location = new Point(304, 658),
+            Location = new Point(304, 736),
             Size = new Size(132, 30),
             BackColor = CardDark,
             ForeColor = TextLight,
@@ -486,7 +540,7 @@ internal sealed class LauncherForm : Form
 
         _updateProgress = new ProgressBar
         {
-            Location = new Point(24, 694),
+            Location = new Point(24, 772),
             Size = new Size(412, 12),
             Minimum = 0,
             Maximum = 100,
@@ -498,7 +552,7 @@ internal sealed class LauncherForm : Form
         var repoLink = new LinkLabel
         {
             Text = "github.com/rushVORTEX0/CS16_rushVORTEX",
-            Location = new Point(24, 716),
+            Location = new Point(24, 794),
             AutoSize = true,
             LinkColor = Color.FromArgb(56, 189, 248),
             ActiveLinkColor = Color.White,
@@ -514,7 +568,11 @@ internal sealed class LauncherForm : Form
         ApplyLauncherLanguage();
 
         AcceptButton = _playBtn;
-        Shown += (s, e) => CheckForUpdatesAsync(false);
+        Shown += (s, e) =>
+        {
+            CheckForUpdatesAsync(false);
+            ScanLanRoomsAsync();
+        };
     }
 
     private void CheckForUpdatesAsync(bool manualClick)
@@ -803,6 +861,10 @@ internal sealed class LauncherForm : Form
             _applyProfBtn.Text = "UYGULA";
             _exportCfgBtn.Text = "YEDEKLE";
             _importCfgBtn.Text = "YÜKLE";
+            _lanTitleLbl.Text = "Aynı Wi-Fi Otomatik LAN Oda Bulucu (IP Gerekmez!)";
+            _lanJoinBtn.Text = "ODAYA KATIL";
+            _lanScanBtn.Text = "TARA";
+            UpdateLanStatusLabel();
             _demoLbl.Text = "Kayıtlı Demolar (Tekrar İzle — 0 FPS Kaybı)";
             _watchBtn.Text = "İZLE";
             if (!_updateReady && !_isUpdating)
@@ -828,6 +890,10 @@ internal sealed class LauncherForm : Form
             _applyProfBtn.Text = "APPLY";
             _exportCfgBtn.Text = "EXPORT";
             _importCfgBtn.Text = "IMPORT";
+            _lanTitleLbl.Text = "Same-Wi-Fi LAN Auto-Finder (Zero IP Needed)";
+            _lanJoinBtn.Text = "JOIN LAN";
+            _lanScanBtn.Text = "SCAN";
+            UpdateLanStatusLabel();
             _demoLbl.Text = "Recorded Demos (Replays — 0 FPS Lag)";
             _watchBtn.Text = "WATCH";
             if (!_updateReady && !_isUpdating)
@@ -1101,26 +1167,135 @@ internal sealed class LauncherForm : Form
         }
     }
 
-    private void LaunchLanServer()
+    private void UpdateLanStatusLabel()
     {
-        string srvPath = Path.Combine(_baseDir, "CS16_rushVORTEX_Server.exe");
-        string target = File.Exists(srvPath) ? srvPath : Path.Combine(_baseDir, "xash3d.exe");
-        string args = File.Exists(srvPath) ? "" : "-dedicated -game cstrike -port 27015 +maxplayers 16 +map de_dust2 +sv_lan 1 +hostname \"CS 1.6 rushVORTEX LAN\"";
+        if (!string.IsNullOrEmpty(_foundLanIp))
+        {
+            _lanStatusLbl.ForeColor = AccentGreen;
+            _lanStatusLbl.Text = (_isTurkish ? "BULUNDU: " : "FOUND: ") + _foundLanIp + (string.IsNullOrEmpty(_foundLanInfo) ? "" : " (" + _foundLanInfo + ")");
+            _lanJoinBtn.Enabled = true;
+            _lanJoinBtn.BackColor = AccentGreen;
+            _lanJoinBtn.ForeColor = Color.FromArgb(15, 23, 42);
+        }
+        else if (_lanScanning)
+        {
+            _lanStatusLbl.ForeColor = AccentAmber;
+            _lanStatusLbl.Text = _isTurkish ? "Aynı Wi-Fi taranıyor..." : "Scanning Wi-Fi / LAN...";
+            _lanJoinBtn.Enabled = false;
+            _lanJoinBtn.BackColor = BgDark;
+            _lanJoinBtn.ForeColor = AccentGreen;
+        }
+        else
+        {
+            _lanStatusLbl.ForeColor = TextMuted;
+            string myIp = GetLocalLanIp();
+            _lanStatusLbl.Text = (_isTurkish ? "Oda yok | IP'n: " : "No room yet | Your IP: ") + myIp;
+            _lanJoinBtn.Enabled = false;
+            _lanJoinBtn.BackColor = BgDark;
+            _lanJoinBtn.ForeColor = AccentGreen;
+        }
+    }
 
+    private static string GetLocalLanIp()
+    {
         try
         {
-            Process.Start(new ProcessStartInfo
+            foreach (var ip in Dns.GetHostEntry(Dns.GetHostName()).AddressList)
             {
-                FileName = target,
-                Arguments = args,
-                WorkingDirectory = _baseDir,
-                UseShellExecute = true
-            });
+                if (ip.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ip))
+                    return ip.ToString();
+            }
         }
-        catch (Exception ex)
+        catch { }
+        return "127.0.0.1";
+    }
+
+    private void ScanLanRoomsAsync()
+    {
+        if (_lanScanning) return;
+        _lanScanning = true;
+        _foundLanIp = "";
+        _foundLanInfo = "";
+        UpdateLanStatusLabel();
+
+        ThreadPool.QueueUserWorkItem(_ =>
         {
-            MessageBox.Show("Failed to start LAN server:\n" + ex.Message, "CS16_rushVORTEX", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+            string foundIp = "";
+            string foundMap = "";
+            try
+            {
+                using (var udp = new UdpClient())
+                {
+                    udp.EnableBroadcast = true;
+                    udp.Client.ReceiveTimeout = 900;
+
+                    // 1. Standard A2S_INFO query + 2. Xash3D netinfo query
+                    byte[] a2s = new byte[] {
+                        0xFF, 0xFF, 0xFF, 0xFF, 0x54,
+                        0x53, 0x6F, 0x75, 0x72, 0x63, 0x65, 0x20,
+                        0x45, 0x6E, 0x67, 0x69, 0x6E, 0x65, 0x20,
+                        0x51, 0x75, 0x65, 0x72, 0x79, 0x00
+                    };
+                    byte[] xashInfo = Encoding.ASCII.GetBytes("\xFF\xFF\xFF\xFF" + "netinfo 49 0 3");
+                    byte[] oldInfo  = Encoding.ASCII.GetBytes("\xFF\xFF\xFF\xFF" + "info 49");
+
+                    var ep = new IPEndPoint(IPAddress.Broadcast, 27015);
+                    udp.Send(a2s, a2s.Length, ep);
+                    udp.Send(xashInfo, xashInfo.Length, ep);
+                    udp.Send(oldInfo, oldInfo.Length, ep);
+
+                    var sw = Stopwatch.StartNew();
+                    while (sw.ElapsedMilliseconds < 1100)
+                    {
+                        try
+                        {
+                            var remote = new IPEndPoint(IPAddress.Any, 0);
+                            byte[] resp = udp.Receive(ref remote);
+                            if (resp != null && resp.Length > 6)
+                            {
+                                foundIp = remote.Address.ToString();
+                                string ascii = Encoding.ASCII.GetString(resp);
+                                var mm = Regex.Match(ascii, @"(de|cs|aim|fy|awp)_[a-zA-Z0-9_]+");
+                                if (mm.Success)
+                                    foundMap = mm.Value;
+                                break;
+                            }
+                        }
+                        catch (SocketException)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                BeginInvoke((Action)(() =>
+                {
+                    _lanScanning = false;
+                    _foundLanIp = foundIp;
+                    _foundLanInfo = foundMap;
+                    UpdateLanStatusLabel();
+                }));
+            }
+            catch { }
+        });
+    }
+
+    private void JoinFoundLanRoom()
+    {
+        if (string.IsNullOrEmpty(_foundLanIp)) return;
+        LaunchGame("+connect " + _foundLanIp + ":27015");
+    }
+
+    private void LaunchLanServer()
+    {
+        string chosenMap = _mapCombo.SelectedItem as string ?? "de_dust2";
+        LaunchQuickMode(
+            "sv_lan 1\nsv_allowdownload 1\nsv_allowupload 1\nsv_alltalk 1\nmp_freezetime 2\nmp_autoteambalance 1\nmp_limitteams 2\nbot_all_weapons\n",
+            chosenMap);
     }
 }
 

@@ -70,8 +70,13 @@ private:
 	void StartDemoRecord();
 	void StopDemoRecord();
 
+	// Tab 2 (LAN / 1v1 DUEL) callbacks
+	void ToggleAllTalk();
+	void ToggleFriendlyFire();
+	void ToggleLanAnnounce();
+
 	// Tab strip
-	CMenuPicButton   tabBtns[2];
+	CMenuPicButton   tabBtns[3];
 	CMenuPicButton   langBtn;
 
 	// --- TAB 0: BOTS & MATCH ---
@@ -127,6 +132,20 @@ private:
 	CMenuPicButton   recDemoBtn;
 	CMenuPicButton   stopDemoBtn;
 
+	// --- TAB 2: LAN / 1v1 DUEL ---
+	CMenuPicButton   duelAwpBtn;
+	CMenuPicButton   duelDeagleBtn;
+	CMenuPicButton   duelKnifeBhopBtn;
+	CMenuPicButton   duelChaosBtn;
+	CMenuPicButton   duelRifleBtn;
+	CMenuPicButton   knifeRoundBtn;
+	CMenuPicButton   liveMatchBtn;
+	CMenuPicButton   hideSeekBtn;
+	CMenuPicButton   coop2v8Btn;
+	CMenuCheckBox    allTalkChk;
+	CMenuCheckBox    friendlyFireChk;
+	CMenuCheckBox    lanAnnounceChk;
+
 	// Shared shortcuts (Column 3 bottom)
 	CMenuPicButton   skinsBtn;
 	CMenuPicButton   xhairBtn;
@@ -166,9 +185,11 @@ void CMenuCommandPanel::SwitchTab( int tab )
 	curTab = tab;
 	bool t0 = ( tab == 0 );
 	bool t1 = ( tab == 1 );
+	bool t2 = ( tab == 2 );
 
 	tabBtns[0].bSelected = t0;
 	tabBtns[1].bSelected = t1;
+	tabBtns[2].bSelected = t2;
 
 	addBotTBtn.SetVisibility( t0 );
 	addBotCTBtn.SetVisibility( t0 );
@@ -214,6 +235,19 @@ void CMenuCommandPanel::SwitchTab( int tab )
 	mvpKitSpin.SetVisibility( t1 );
 	recDemoBtn.SetVisibility( t1 );
 	stopDemoBtn.SetVisibility( t1 );
+
+	duelAwpBtn.SetVisibility( t2 );
+	duelDeagleBtn.SetVisibility( t2 );
+	duelKnifeBhopBtn.SetVisibility( t2 );
+	duelChaosBtn.SetVisibility( t2 );
+	duelRifleBtn.SetVisibility( t2 );
+	knifeRoundBtn.SetVisibility( t2 );
+	liveMatchBtn.SetVisibility( t2 );
+	hideSeekBtn.SetVisibility( t2 );
+	coop2v8Btn.SetVisibility( t2 );
+	allTalkChk.SetVisibility( t2 );
+	friendlyFireChk.SetVisibility( t2 );
+	lanAnnounceChk.SetVisibility( t2 );
 }
 
 void CMenuCommandPanel::ToggleBotStop()
@@ -391,27 +425,51 @@ void CMenuCommandPanel::StopDemoRecord()
 	ExecCmd( "stop\n", true );
 }
 
+void CMenuCommandPanel::ToggleAllTalk()
+{
+	EngFuncs::CvarSetValue( "sv_alltalk", allTalkChk.bChecked ? 1.0f : 0.0f );
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
+}
+
+void CMenuCommandPanel::ToggleFriendlyFire()
+{
+	EngFuncs::CvarSetValue( "mp_friendlyfire", friendlyFireChk.bChecked ? 1.0f : 0.0f );
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
+}
+
+void CMenuCommandPanel::ToggleLanAnnounce()
+{
+	EngFuncs::CvarSetValue( "cl_lan_announce", lanAnnounceChk.bChecked ? 1.0f : 0.0f );
+	PlayLocalSound( uiStatic.sounds[SND_LAUNCH] );
+}
+
 void CMenuCommandPanel::_Init()
 {
 	banner.szName = "QUICK COMMAND MENU  [H / INS]";
 	banner.SetRect( 56, 22, 860, 52 );
 	AddItem( banner );
 
-	// 2-Tab Strip
+	// 3-Tab Strip + Language Toggle
 	tabBtns[0].SetNameAndStatus( "BOTS & MATCH", "Bot controls, match rules, Low-PC FPS mode, Perf Overlay & quick maps." );
-	tabBtns[0].SetRect( 56, 84, 286, 36 );
+	tabBtns[0].SetRect( 56, 84, 221, 36 );
 	tabBtns[0].onReleased.pExtra = this;
 	SET_EVENT_MULTI( tabBtns[0].onReleased, { ((CMenuCommandPanel*)pExtra)->SwitchTab( 0 ); } );
 	AddItem( tabBtns[0] );
 
-	tabBtns[1].SetNameAndStatus( "PRACTICE / BHOP / FUN", "Auto-Bhop, Surf AirAccel, Low Gravity, Noclip, God Mode & FFA DM." );
-	tabBtns[1].SetRect( 368, 84, 286, 36 );
+	tabBtns[1].SetNameAndStatus( "PRACTICE / FUN", "Auto-Bhop, Chaos Round Mode, Noclip, God Mode & FFA DM." );
+	tabBtns[1].SetRect( 286, 84, 221, 36 );
 	tabBtns[1].onReleased.pExtra = this;
 	SET_EVENT_MULTI( tabBtns[1].onReleased, { ((CMenuCommandPanel*)pExtra)->SwitchTab( 1 ); } );
 	AddItem( tabBtns[1] );
 
+	tabBtns[2].SetNameAndStatus( "LAN / 1v1 DUEL", "Bot-free 1v1 friend duels, Knife Round, LIVE MR15 & LAN voice/FF." );
+	tabBtns[2].SetRect( 516, 84, 221, 36 );
+	tabBtns[2].onReleased.pExtra = this;
+	SET_EVENT_MULTI( tabBtns[2].onReleased, { ((CMenuCommandPanel*)pExtra)->SwitchTab( 2 ); } );
+	AddItem( tabBtns[2] );
+
 	langBtn.SetNameAndStatus( "Language: English [EN]", "Switch game language between English and Turkish." );
-	langBtn.SetRect( 680, 84, 286, 36 );
+	langBtn.SetRect( 746, 84, 220, 36 );
 	langBtn.onReleased = VoidCb( &CMenuCommandPanel::ToggleLanguage );
 	AddItem( langBtn );
 
@@ -634,6 +692,103 @@ void CMenuCommandPanel::_Init()
 	stopDemoBtn.SetRect( c3, fy3, w, 38 );
 	stopDemoBtn.onReleased = VoidCb( &CMenuCommandPanel::StopDemoRecord );
 
+	// ================= TAB 2: LAN / 1v1 DUEL =================
+	int ly1 = 152;
+	duelAwpBtn.SetNameAndStatus( "1v1 AWP Duel (No Bots)", "Kick bots, pure AWP + Knife only for both players!" );
+	duelAwpBtn.SetRect( c1, ly1, w, 40 ); ly1 += 50;
+	duelAwpBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( duelAwpBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; bot_quota 0; bot_kick; mp_freezetime 1; mp_buytime 0\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"awp\"; mp_t_default_weapons_primary \"awp\"; mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_restart 1; say \"[VORTEX] 1v1 AWP DUEL!\"\n", true );
+	} );
+
+	duelDeagleBtn.SetNameAndStatus( "1v1 Deagle Duel (No Bots)", "Kick bots, pure Deagle + Knife only for both players!" );
+	duelDeagleBtn.SetRect( c1, ly1, w, 40 ); ly1 += 50;
+	duelDeagleBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( duelDeagleBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; bot_quota 0; bot_kick; mp_freezetime 1; mp_buytime 0\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"deagle\"; mp_t_default_weapons_secondary \"deagle\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_restart 1; say \"[VORTEX] 1v1 DEAGLE DUEL!\"\n", true );
+	} );
+
+	duelKnifeBhopBtn.SetNameAndStatus( "1v1 Knife + Bhop (No Bots)", "Kick bots, Knives Only + Auto-Bhop + AirAccel 100!" );
+	duelKnifeBhopBtn.SetRect( c1, ly1, w, 40 ); ly1 += 50;
+	duelKnifeBhopBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( duelKnifeBhopBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; bot_quota 0; bot_kick; mp_freezetime 0; mp_buytime 0\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 100\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_restart 1; say \"[VORTEX] 1v1 KNIFE + BHOP!\"\n", true );
+	} );
+
+	duelChaosBtn.SetNameAndStatus( "1v1 Chaos Duel (No Bots)", "Kick bots & enable Chaos Round Mode for 1v1!" );
+	duelChaosBtn.SetRect( c1, ly1, w, 40 ); ly1 += 50;
+	duelChaosBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( duelChaosBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "bot_quota 0; bot_kick; mp_freezetime 2; cl_chaos_mode 1; sv_restart 1\n", true );
+	} );
+
+	duelRifleBtn.SetNameAndStatus( "1v1 Rifle ($16,000, No Bots)", "Kick bots, $16,000 start money & normal buying for 1v1!" );
+	duelRifleBtn.SetRect( c1, ly1, w, 40 );
+	duelRifleBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( duelRifleBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; bot_quota 0; bot_kick; mp_freezetime 1; mp_buytime 1.5; mp_startmoney 16000\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_restart 1; say \"[VORTEX] 1v1 RIFLE DUEL ($16,000)!\"\n", true );
+	} );
+
+	int ly2 = 152;
+	knifeRoundBtn.SetNameAndStatus( "Knife Round (Pick Sides)", "Start an esports Knife Round — winner picks CT or T!" );
+	knifeRoundBtn.SetRect( c2, ly2, w, 42 ); ly2 += 54;
+	knifeRoundBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( knifeRoundBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; mp_freezetime 2; mp_buytime 0\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_restart 1; say \"[VORTEX] KNIFE ROUND! Winner picks side!\"\n", true );
+	} );
+
+	liveMatchBtn.SetNameAndStatus( "LIVE! Start Match (MR15)", "Reset scores, $16,000 start money, no auto-balance!" );
+	liveMatchBtn.SetRect( c2, ly2, w, 42 ); ly2 += 66;
+	liveMatchBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( liveMatchBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; sv_gravity 800; sv_friction 4; sv_stopspeed 75; sv_accelerate 5; sv_autobunnyhopping 0\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_autoteambalance 0; mp_limitteams 0; mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_buytime 0.5; mp_startmoney 16000; mp_freezetime 3; mp_roundtime 1.75; mp_maxrounds 30; sv_restart 1; say \"[VORTEX] MATCH IS LIVE! ($16,000) GL & HF!\"\n", true );
+	} );
+
+	allTalkChk.SetNameAndStatus( "All-Talk Voice (sv_alltalk)", "Hear both teams on voice chat even while dead!" );
+	allTalkChk.SetRect( c2, ly2, 24, 24 ); ly2 += 44;
+	allTalkChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleAllTalk );
+
+	friendlyFireChk.SetNameAndStatus( "Friendly Fire (mp_friendlyfire)", "Enable or disable teammate damage." );
+	friendlyFireChk.SetRect( c2, ly2, 24, 24 ); ly2 += 44;
+	friendlyFireChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleFriendlyFire );
+
+	lanAnnounceChk.SetNameAndStatus( "LAN Chat Broadcasts (ACE/Revenge)", "Announce Knife kills, ACE, Nemesis & Revenge in chat!" );
+	lanAnnounceChk.SetRect( c2, ly2, 24, 24 );
+	lanAnnounceChk.onChanged = VoidCb( &CMenuCommandPanel::ToggleLanAnnounce );
+
+	int ly3 = 152;
+	hideSeekBtn.SetNameAndStatus( "Hide & Seek LAN Mode", "Knives only, flashlight ON, Bhop & light gravity — T hides, CT seeks!" );
+	hideSeekBtn.SetRect( c3, ly3, w, 42 ); ly3 += 54;
+	hideSeekBtn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( hideSeekBtn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; bot_quota 0; bot_kick; mp_buytime 0; mp_flashlight 1\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "sv_autobunnyhopping 1; sv_enablebunnyhopping 1; sv_airaccelerate 100; sv_gravity 650\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"\"; mp_t_default_weapons_secondary \"\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_freezetime 5; mp_roundtime 4; sv_restart 1\n", true );
+	} );
+
+	coop2v8Btn.SetNameAndStatus( "CO-OP: 2v8 vs Expert Bots", "Both friends join CT against 8 Expert Terrorist bots ($16,000)!" );
+	coop2v8Btn.SetRect( c3, ly3, w, 42 );
+	coop2v8Btn.onReleased.pExtra = this;
+	SET_EVENT_MULTI( coop2v8Btn.onReleased, {
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "cl_chaos_mode 0; sys_timescale 1; mp_autoteambalance 0; mp_limitteams 0; mp_freezetime 2; mp_startmoney 16000; mp_buytime 1\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "mp_ct_default_weapons_primary \"\"; mp_t_default_weapons_primary \"\"; mp_ct_default_weapons_secondary \"usp\"; mp_t_default_weapons_secondary \"glock18\"\n" );
+		((CMenuCommandPanel*)pExtra)->ExecCmd( "bot_difficulty 3; bot_all_weapons; bot_join_team t; bot_kick; bot_quota 8; sv_restart 1\n", true );
+	} );
+
 	// Shared Column 3 bottom shortcuts
 	skinsBtn.SetNameAndStatus( "Open Skin Changer", "Jump directly to weapon skins, knives, gloves & skyboxes." );
 	skinsBtn.SetRect( c3, 418, w, 38 );
@@ -662,6 +817,8 @@ void CMenuCommandPanel::_Init()
 	AddItem( ffaDmChk ); AddItem( infAmmoChk ); AddItem( infNadesChk ); AddItem( instantRespawnChk ); AddItem( resetFunBtn );
 	AddItem( chaosModeChk ); AddItem( chaosNextBtn );
 	AddItem( clutchModeChk ); AddItem( mvpKitSpin ); AddItem( recDemoBtn ); AddItem( stopDemoBtn );
+	AddItem( duelAwpBtn ); AddItem( duelDeagleBtn ); AddItem( duelKnifeBhopBtn ); AddItem( duelChaosBtn ); AddItem( duelRifleBtn );
+	AddItem( knifeRoundBtn ); AddItem( liveMatchBtn ); AddItem( hideSeekBtn ); AddItem( coop2v8Btn ); AddItem( allTalkChk ); AddItem( friendlyFireChk ); AddItem( lanAnnounceChk );
 
 	AddItem( skinsBtn ); AddItem( xhairBtn ); AddItem( closeBtn );
 	SwitchTab( 0 );
@@ -673,9 +830,11 @@ void CMenuCommandPanel::ApplyLanguage()
 	banner.szName = tr ? "HIZLI KOMUT MENUSU  [H / INS]" : "QUICK COMMAND MENU  [H / INS]";
 	tabBtns[0].SetNameAndStatus( tr ? "BOTLAR & MAC" : "BOTS & MATCH",
 		tr ? "Bot kontrolleri, mac kurallari, Low-PC FPS ve hizli haritalar." : "Bot controls, match rules, Low-PC FPS mode & quick maps." );
-	tabBtns[1].SetNameAndStatus( tr ? "ANTRENMAN / BHOP / KAOS" : "PRACTICE / BHOP / FUN",
+	tabBtns[1].SetNameAndStatus( tr ? "ANTRENMAN / KAOS" : "PRACTICE / FUN",
 		tr ? "Auto-Bhop, Kaos Raundu, Noclip, God Mode, FFA DM ve Demo." : "Auto-Bhop, Chaos Round Mode, Noclip, God Mode & FFA DM." );
-	langBtn.SetNameAndStatus( tr ? "Dil: Turkce  [TR]" : "Language: English  [EN]",
+	tabBtns[2].SetNameAndStatus( tr ? "LAN / 1v1 DUELLO" : "LAN / 1v1 DUEL",
+		tr ? "Botsuz 1v1 arkadas duellolari, Bicak Raundu, LIVE ve LAN ayarlari." : "Bot-free 1v1 duels, Knife Round, LIVE MR15 & LAN toggles." );
+	langBtn.SetNameAndStatus( tr ? "Dil: Turkce [TR]" : "Language: EN",
 		tr ? "Oyun dilini Ingilizce / Turkce olarak degistir." : "Switch game language between English and Turkish." );
 
 	addBotTBtn.SetNameAndStatus(     tr ? "+1 Bot (Terorist)"      : "+1 Bot (Terrorist)",     "bot_add_t" );
@@ -719,6 +878,19 @@ void CMenuCommandPanel::ApplyLanguage()
 	skinsBtn.SetNameAndStatus(      tr ? "Skin & Ajan Degistirici" : "Open Skin Changer",       tr ? "Silah, bicak, eldiven, ajan ve gokyuzu sec." : "Weapon skins, knives, gloves, agents & skyboxes." );
 	xhairBtn.SetNameAndStatus(      tr ? "Crosshair Studyosu"      : "Open Crosshair Studio",   tr ? "Nisangah ayarlari ve canli onizleme." : "Customize crosshair presets and live preview." );
 	closeBtn.SetNameAndStatus(      tr ? "Menuyu Kapat  [H / ESC]" : "Close Menu  [H / INS / ESC]", tr ? "Oyuna geri don." : "Return to the game." );
+
+	duelAwpBtn.SetNameAndStatus(       tr ? "1v1 AWP Duellosu (Botsuz)"    : "1v1 AWP Duel (No Bots)",        tr ? "Botlari atar, ikinize de sadece AWP + Bicak verir." : "Kick bots, pure AWP + Knife only for both players!" );
+	duelDeagleBtn.SetNameAndStatus(    tr ? "1v1 Deagle Duellosu (Botsuz)" : "1v1 Deagle Duel (No Bots)",     tr ? "Botlari atar, ikinize de sadece Deagle verir." : "Kick bots, pure Deagle + Knife only for both players!" );
+	duelKnifeBhopBtn.SetNameAndStatus( tr ? "1v1 Bicak + Bhop (Botsuz)"    : "1v1 Knife + Bhop (No Bots)",    tr ? "Botlari atar, Sadece Bicak + Auto-Bhop acar." : "Kick bots, Knives Only + Auto-Bhop!" );
+	duelChaosBtn.SetNameAndStatus(     tr ? "1v1 Kaos Duellosu (Botsuz)"   : "1v1 Chaos Duel (No Bots)",      tr ? "Botlari atar, her raund rastgele Kaos kurali acar." : "Kick bots & enable Chaos Round Mode for 1v1!" );
+	duelRifleBtn.SetNameAndStatus(     tr ? "1v1 Tufek ($16,000, Botsuz)"  : "1v1 Rifle ($16,000, No Bots)",  tr ? "Botlari atar, $16,000 ile normal satin alma acar." : "Kick bots, $16,000 & normal buying for 1v1!" );
+	knifeRoundBtn.SetNameAndStatus(    tr ? "Bicak Raundu (Taraf Sec)"     : "Knife Round (Pick Sides)",      tr ? "E-spor Bicak Raundu baslatir — kazanan taraf secer!" : "Start an esports Knife Round — winner picks side!" );
+	liveMatchBtn.SetNameAndStatus(     tr ? "LIVE! Maci Baslat (MR15)"     : "LIVE! Start Match (MR15)",      tr ? "Skoru sifirlar, $16,000 para ve takim dengesiz (limitsiz) mac baslatir!" : "Reset scores, $16,000 start money & unlocked teams!" );
+	hideSeekBtn.SetNameAndStatus(      tr ? "Saklambac Modu (Hide & Seek)" : "Hide & Seek LAN Mode",          tr ? "Sadece bicak, el feneri, bhop ve hafif yercekimi — T saklanir, CT arar!" : "Knives only, flashlight ON, Bhop & light gravity — T hides, CT seeks!" );
+	coop2v8Btn.SetNameAndStatus(       tr ? "CO-OP: 2v8 Botlara Karsi"     : "CO-OP: 2v8 vs Expert Bots",     tr ? "Ikiniz de CT gecin — karsiya 8 Expert T botu ve $16,000 para!" : "Both friends join CT against 8 Expert Terrorist bots ($16,000)!" );
+	allTalkChk.SetNameAndStatus(       tr ? "All-Talk Mikrofon (sv_alltalk)": "All-Talk Voice (sv_alltalk)",  tr ? "Iki takim birbirini sesli sohbette duyar." : "Hear both teams on voice chat even while dead!" );
+	friendlyFireChk.SetNameAndStatus(  tr ? "Dost Atesi (mp_friendlyfire)" : "Friendly Fire (mp_friendlyfire)", tr ? "Takim arkadasina hasar vermeyi ac/kapat." : "Enable or disable teammate damage." );
+	lanAnnounceChk.SetNameAndStatus(   tr ? "LAN Sohbet Duyurulari"        : "LAN Chat Broadcasts",           tr ? "Bicak kill, ACE, Bas Dusman ve Intikam sohbete yazilir." : "Announce Knife kills, ACE, Nemesis & Revenge in chat!" );
 }
 
 void CMenuCommandPanel::ToggleLanguage()
@@ -750,6 +922,9 @@ void CMenuCommandPanel::_VidInit()
 	instantRespawnChk.bChecked = ( EngFuncs::GetCvarFloat( "mp_forcerespawn" ) != 0.0f );
 	chaosModeChk.bChecked      = ( EngFuncs::GetCvarFloat( "cl_chaos_mode" ) != 0.0f );
 	clutchModeChk.bChecked     = ( EngFuncs::GetCvarFloat( "cl_clutch_mode" ) != 0.0f );
+	allTalkChk.bChecked        = ( EngFuncs::GetCvarFloat( "sv_alltalk" ) != 0.0f );
+	friendlyFireChk.bChecked   = ( EngFuncs::GetCvarFloat( "mp_friendlyfire" ) != 0.0f );
+	lanAnnounceChk.bChecked    = ( EngFuncs::GetCvarFloat( "cl_lan_announce" ) != 0.0f );
 	mvpKitSpin.UpdateEditable();
 
 	ApplyLanguage();

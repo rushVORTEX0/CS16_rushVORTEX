@@ -41,6 +41,7 @@ static cvar_t *cl_perf_overlay = NULL;
 static cvar_t *cl_clutch_mode = NULL;
 static cvar_t *cl_chaos_mode = NULL;
 static cvar_t *cl_quick_mode = NULL;
+static cvar_t *cl_lan_announce = NULL;
 static cvar_t *cl_lang = NULL;
 static cvar_t *cl_mvp_sound = NULL;
 
@@ -257,6 +258,16 @@ static void Chaos_EnforceWeaponLock( float flTime )
 	Chaos_EnforceWeaponLockMode( flTime, g_ChaosRules[g_iChaosRule].weapLock );
 }
 
+static void Vortex_ChatAnnounce( const char *msg )
+{
+	if ( !msg || !msg[0] )
+		return;
+	char colored[192];
+	_snprintf( colored, sizeof( colored ) - 1, "\x04[VORTEX]\x01 %s\n", msg );
+	colored[sizeof( colored ) - 1] = '\0';
+	gHUD.m_SayText.SayTextPrint( colored, (int)strlen( colored ), 0 );
+}
+
 static void Chaos_RollNextRule( float flTime )
 {
 	g_uChaosSeed = g_uChaosSeed * 1664525u + 1013904223u + (unsigned int)( flTime * 1000.0f );
@@ -279,14 +290,14 @@ static void Chaos_RollNextRule( float flTime )
 	ruleCmd[sizeof( ruleCmd ) - 1] = '\0';
 	gEngfuncs.pfnClientCmd( ruleCmd );
 
-	// Broadcast short chat announcement for LAN/multiplayer friends
+	// Colored chat announcement + LAN server broadcast
 	const char *bTitle = HUD_IsTR() ? cr.titleTR : cr.titleEN;
 	const char *bSub   = HUD_IsTR() ? cr.subTR   : cr.subEN;
-	char sayCmd[192];
-	_snprintf( sayCmd, sizeof( sayCmd ) - 1, "say \"[%s] %s - %s\"\n",
+	char chatMsg[160];
+	_snprintf( chatMsg, sizeof( chatMsg ) - 1, "%s: %s - %s",
 		HTR( "CHAOS ROUND", "KAOS RAUNDU" ), bTitle, bSub );
-	sayCmd[sizeof( sayCmd ) - 1] = '\0';
-	gEngfuncs.pfnClientCmd( sayCmd );
+	chatMsg[sizeof( chatMsg ) - 1] = '\0';
+	Vortex_ChatAnnounce( chatMsg );
 
 	if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
 		PlaySound( "rushvortex/kill_tick.wav", 0.55f );
@@ -612,6 +623,7 @@ void TacticalHUD_Init( void )
 	cl_clutch_mode     = CVAR_CREATE( "cl_clutch_mode", "0", FCVAR_ARCHIVE );
 	cl_chaos_mode      = CVAR_CREATE( "cl_chaos_mode", "0", 0 );
 	cl_quick_mode      = CVAR_CREATE( "cl_quick_mode", "0", 0 );
+	cl_lan_announce    = CVAR_CREATE( "cl_lan_announce", "1", FCVAR_ARCHIVE );
 	cl_lang            = CVAR_CREATE( "cl_lang", "0", FCVAR_ARCHIVE );
 	cl_mvp_sound       = CVAR_CREATE( "cl_mvp_sound", "1", FCVAR_ARCHIVE );
 	cl_kd_overlay      = CVAR_CREATE( "cl_kd_overlay", "1", FCVAR_ARCHIVE );
@@ -774,9 +786,26 @@ void TacticalHUD_OnLocalDeath( void )
 	g_flKillStreakEnd = -1.0f;
 }
 
-void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot )
+void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot, bool isKnife )
 {
 	TacticalHUD_OnLocalKill( headshot );
+	bool canSay = ( cl_lan_announce && cl_lan_announce->value > 0.0f );
+	bool tr = HUD_IsTR();
+
+	if ( canSay && isKnife && victimName && victimName[0] )
+	{
+		char kMsg[140];
+		_snprintf( kMsg, sizeof( kMsg ) - 1, "%s %s",
+			victimName, tr ? "BICAKLANDI!" : "got KNIFED!" );
+		kMsg[sizeof( kMsg ) - 1] = '\0';
+		Vortex_ChatAnnounce( kMsg );
+	}
+
+	if ( canSay && g_iKillStreak == 5 )
+	{
+		Vortex_ChatAnnounce( tr ? "ACE! (5K) DURDURULAMAZ!" : "ACE! (5K) UNSTOPPABLE!" );
+	}
+
 	if ( victimName && victimName[0] )
 	{
 		for ( int i = 0; i < g_iNemesisCount; i++ )
@@ -792,6 +821,14 @@ void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot )
 					g_flNemesisBannerEnd = gHUD.m_flTime + 4.5f;
 					if ( cl_pro_sounds && cl_pro_sounds->value != 0.0f )
 						PlaySound( "rushvortex/mvp_cyber.wav", 0.62f );
+					if ( canSay )
+					{
+						char rMsg[140];
+						_snprintf( rMsg, sizeof( rMsg ) - 1, "%s %s!",
+							tr ? "INTIKAM ALINDI ->" : "REVENGE ON", g_szNemesisBannerName );
+						rMsg[sizeof( rMsg ) - 1] = '\0';
+						Vortex_ChatAnnounce( rMsg );
+					}
 				}
 				g_NemesisList[i].deathsTo = 0;
 				g_NemesisList[i].isNemesis = false;
@@ -823,6 +860,14 @@ void TacticalHUD_OnLocalDeathEx( const char *killerName, const char *weaponName,
 			g_iNemesisBannerCount = ne->deathsTo;
 			g_bNemesisBannerIsRevenge = false;
 			g_flNemesisBannerEnd = gHUD.m_flTime + 4.5f;
+			if ( cl_lan_announce && cl_lan_announce->value > 0.0f )
+			{
+				char nMsg[140];
+				_snprintf( nMsg, sizeof( nMsg ) - 1, "%s: %s (%d-0)!",
+					HUD_IsTR() ? "BAS DUSMAN" : "NEMESIS", ne->name, ne->deathsTo );
+				nMsg[sizeof( nMsg ) - 1] = '\0';
+				Vortex_ChatAnnounce( nMsg );
+			}
 		}
 	}
 }

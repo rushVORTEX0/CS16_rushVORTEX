@@ -3,7 +3,7 @@
 void TacticalHUD_Init( void );
 void TacticalHUD_VidInit( void );
 void TacticalHUD_OnLocalKill( bool headshot );
-void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot );
+void TacticalHUD_OnLocalKillEx( const char *victimName, bool headshot, bool isKnife = false );
 void TacticalHUD_OnLocalDamage( int damageTaken );
 void TacticalHUD_OnLocalDamageDir( int damageTaken, const float *vecFrom );
 bool TacticalHUD_IsModernDamage( void );

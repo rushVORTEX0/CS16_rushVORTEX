@@ -418,7 +418,8 @@ int CHudDeathNotice :: MsgFunc_DeathMsg( const char *pszName, int iSize, void *p
 	rgDeathNoticeList[i].bLocalVictim = isLocalVictim;
 	if ( isLocalKill )
 	{
-		TacticalHUD_OnLocalKillEx( rgDeathNoticeList[i].szVictim, headshot != 0 );
+		bool isKnifeKill = ( killedwith && strstr( killedwith, "knife" ) != NULL );
+		TacticalHUD_OnLocalKillEx( rgDeathNoticeList[i].szVictim, headshot != 0, isKnifeKill );
 	}
 	if ( isLocalVictim )
 	{
